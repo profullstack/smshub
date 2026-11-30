@@ -6,15 +6,31 @@ import { getBrand } from "@/lib/brand-server";
 import { priceUsdPerMonth } from "@/lib/plans";
 import { unfinishedOrder } from "@/lib/managed-numbers/recovery";
 import { paypalEnabled } from "@/lib/coinpay/checkout";
+import { toE164 } from "@/lib/phone-uri";
 
-export default async function InboxPage() {
+export default async function InboxPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ compose?: string | string[]; body?: string | string[] }>;
+}) {
+  // /inbox?compose=+1...&body=... (from /handle, i.e. a tel:/sms: link) opens New Message prefilled.
+  const sp = await searchParams;
+  const first = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v) ?? "";
+  const composeTo = toE164(first(sp.compose));
+  const compose = composeTo ? { to: composeTo, body: first(sp.body).slice(0, 1600) } : null;
+
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/login");
+    const q = new URLSearchParams();
+    if (compose) {
+      q.set("compose", compose.to);
+      if (compose.body) q.set("body", compose.body);
+    }
+    redirect(compose ? `/login?next=${encodeURIComponent(`/inbox?${q}`)}` : "/login");
   }
 
   const { data: conversations } = await supabase
@@ -58,6 +74,7 @@ export default async function InboxPage() {
       userId={user.id}
       rentPriceUsd={priceUsdPerMonth()}
       paypalEnabled={paypalEnabled()}
+      compose={compose}
       unfinishedOrder={
         unfinished
           ? { id: unfinished.id, amountUsd: Number(unfinished.amount_usd), months: unfinished.months, chain: unfinished.chain }

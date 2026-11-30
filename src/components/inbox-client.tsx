@@ -91,6 +91,7 @@ export function InboxClient({
   rentPriceUsd = 5,
   unfinishedOrder = null,
   paypalEnabled = false,
+  compose = null,
 }: {
   conversations: Conversation[];
   numbers?: LineNumber[];
@@ -99,6 +100,8 @@ export function InboxClient({
   rentPriceUsd?: number;
   /** An order that expired unpaid, offered back in one click. */
   unfinishedOrder?: UnfinishedOrder | null;
+  /** Open New Message to this number with this text (from a tel:/sms: link). */
+  compose?: { to: string; body: string } | null;
   /** PayPal checkout is offered (SMSHUB_PAYPAL_ENABLED, issue #146). */
   paypalEnabled?: boolean;
 }) {
@@ -129,7 +132,7 @@ export function InboxClient({
     reloadConversations,
     handleContactUpdated,
   } = useInbox(initialConversations, numbers);
-  const [showNewMessage, setShowNewMessage] = useState(false);
+  const [showNewMessage, setShowNewMessage] = useState(!!compose);
   const [, setSelectedIndex] = useState(-1);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -206,6 +209,8 @@ export function InboxClient({
         onClose={() => setShowNewMessage(false)}
         onSent={reloadConversations}
         defaultNumberId={activeLine?.id}
+        initialRecipient={compose?.to}
+        initialBody={compose?.body}
       />
 
       {/* Sidebar */}

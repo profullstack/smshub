@@ -22,9 +22,13 @@ interface NewMessageModalProps {
   onSent: () => void;
   /** Preselects this number as "From", e.g. the line the inbox is filtered to. */
   defaultNumberId?: string;
+  /** Prefills "To" (e.g. from a tel:/sms: link via /handle). */
+  initialRecipient?: string;
+  /** Prefills the message (an sms: link's body=). */
+  initialBody?: string;
 }
 
-export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId }: NewMessageModalProps) {
+export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId, initialRecipient, initialBody }: NewMessageModalProps) {
   const [phoneNumbers, setPhoneNumbers] = useState<PhoneNumber[]>([]);
   const [selectedNumberId, setSelectedNumberId] = useState("");
   const [recipientPhone, setRecipientPhone] = useState("");
@@ -38,6 +42,16 @@ export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId }: Ne
   useEffect(() => {
     if (isOpen && defaultNumberId) setSelectedNumberId(defaultNumberId);
   }, [isOpen, defaultNumberId]);
+
+  // Fill once per prefill value, so typing over it is never reset.
+  const prefilled = useRef("");
+  useEffect(() => {
+    const key = `${initialRecipient ?? ""}\n${initialBody ?? ""}`;
+    if (!isOpen || !initialRecipient || prefilled.current === key) return;
+    prefilled.current = key;
+    setRecipientPhone(initialRecipient);
+    if (initialBody) setMessageBody(initialBody);
+  }, [isOpen, initialRecipient, initialBody]);
 
   useEffect(() => {
     if (!isOpen) return;
