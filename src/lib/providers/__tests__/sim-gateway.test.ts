@@ -28,7 +28,8 @@ function fake(routes: (path: string, body: Record<string, unknown> | undefined, 
     seen.push({ method, path, body: parsed, authorization });
     return routes(path, parsed, seen);
   };
-  return { seen, gateway: createSimGateway({ env: ENV, wire, sleep: async () => {} }) };
+  let id = 100;
+  return { seen, gateway: createSimGateway({ env: ENV, wire, sleep: async () => {}, nextId: () => ++id }) };
 }
 
 const PORTS = {
@@ -76,13 +77,14 @@ describe("send", () => {
     const { seen, gateway } = fake((path) => {
       if (path.startsWith("/api/get_port_info")) return json(PORTS);
       if (path === "/api/send_sms") return json({ error_code: 202, task_id: 7, sms_in_queue: 1 });
-      if (path === "/api/query_sms_result") return json({ error_code: 200, result: [{ port: 1, status: "SENT_OK" }] });
+      if (path === "/api/query_sms_result") return json({ error_code: 200, result: [{ port: 1, user_id: 101, status: "SENT_OK" }] });
       return { status: 404, headers: {}, body: "" };
     });
     const res = await gateway.send("+1 (408) 656-0000", "SMSHub alert: disk 91%");
     expect(res).toEqual({ success: true, from: "+16692324385", messageId: "sim:1:7" });
     const send = seen.find((s) => s.path === "/api/send_sms")!;
-    expect(send.body).toEqual({ text: "SMSHub alert: disk 91%", port: [1], param: [{ number: "14086560000", user_id: 1 }] });
+    expect(send.body).toEqual({ text: "SMSHub alert: disk 91%", port: [1], param: [{ number: "14086560000", user_id: 101 }] });
+    expect(seen.find((s) => s.path === "/api/query_sms_result")!.body).toEqual({ user_id: [101] });
     expect(send.authorization).toMatch(/^Digest username="admin"/);
     // Commas in the query are encoded: the gateway fails digest auth on raw ones.
     expect(seen[0].path).toContain("info_type=reg%2Cnumber");
@@ -93,13 +95,24 @@ describe("send", () => {
       if (path.startsWith("/api/get_port_info")) return json(PORTS);
       if (path === "/api/send_sms") return json({ error_code: 202, task_id: (body!.port as number[])[0] });
       if (path === "/api/query_sms_result") {
-        return json({ result: [{ status: (body!.task_id as number[])[0] === 1 ? "SENT_FAILED" : "SENT_OK" }] });
+        const id = (body!.user_id as number[])[0];
+        return json({ result: [{ user_id: id, status: id === 101 ? "SENT_FAILED" : "SENT_OK" }] });
       }
       return { status: 404, headers: {}, body: "" };
     });
     const res = await gateway.send("+14086560000", "hi");
     expect(res).toMatchObject({ success: true, from: "+16692339973", messageId: "sim:2:2" });
     expect(seen.filter((s) => s.path === "/api/send_sms")).toHaveLength(2);
+  });
+
+  it("ignores an older text's result while its own is still queued", async () => {
+    const { gateway } = fake((path) => {
+      if (path.startsWith("/api/get_port_info")) return json(PORTS);
+      if (path === "/api/send_sms") return json({ error_code: 202, task_id: 4 });
+      // The box's latest record belongs to an earlier text that failed.
+      return json({ result: [{ user_id: 1, status: "SENT_FAILED" }] });
+    });
+    expect(await gateway.send("+14086560000", "hi")).toMatchObject({ success: true, from: "+16692324385", messageId: "sim:1:4" });
   });
 
   it("counts a text still queued after the polls as sent", async () => {
@@ -126,6 +139,18 @@ describe("send", () => {
     });
     expect(await dead.send("+14086560000", "hi")).toEqual({ success: false, error: "connect ECONNREFUSED" });
     expect(await createSimGateway({ env: {} }).send("+14086560000", "hi")).toMatchObject({ success: false });
+  });
+
+  it("answers a fresh challenge once when the box refuses a good answer", async () => {
+    let refusals = 1;
+    const wire: Wire = async (url, _method, _body, authorization) => {
+      if (!authorization || refusals-- > 0) return { status: 401, headers: { "www-authenticate": CHALLENGE }, body: "" };
+      if (url.pathname === "/api/get_port_info") return json(PORTS);
+      if (url.pathname === "/api/send_sms") return json({ error_code: 202, task_id: 9 });
+      return json({ result: [] });
+    };
+    const gateway = createSimGateway({ env: ENV, wire, sleep: async () => {} });
+    expect(await gateway.send("+14086560000", "hi")).toMatchObject({ success: true, messageId: "sim:1:9" });
   });
 
   it("reports rejected credentials", async () => {
