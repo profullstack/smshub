@@ -129,11 +129,13 @@ const smsCache = new Map<string, { ok: boolean; at: number }>();
 export const resetSmsCache = () => smsCache.clear();
 
 /**
- * Whether US carriers will take a text from this Telnyx number: a toll-free
- * number needs a Verified toll-free verification or proof that it delivers
- * (its latest text in the last 30 days was delivered, not failed: some
- * unverified toll-free numbers still do), a local one a 10DLC campaign. Unregistered
- * local numbers fail with 40010, so they are not tried.
+ * Whether this Telnyx number may text: a toll-free number needs a Verified
+ * toll-free verification on this account, a local one a 10DLC campaign.
+ * An unverified toll-free number is never used, even when its texts still
+ * deliver: Telnyx compliance (2026-12-21) told us to stop sending alerts from
+ * unverified +18887730340 or have the account blocked. Unregistered local
+ * numbers fail with 40010, so they are not tried. Without a texting line the
+ * alert is a phone call.
  */
 export async function smsDeliverable(telnyx: Telnyx, apiKey: string, number: string, now = Date.now()): Promise<boolean> {
   const hit = smsCache.get(number);
@@ -150,17 +152,6 @@ export async function smsDeliverable(telnyx: Telnyx, apiKey: string, number: str
       (res.data.records ?? []).some(
         (r) => r.verificationStatus === "Verified" && (r.phoneNumbers ?? []).some((p) => p.phoneNumber === number)
       );
-    if (!ok) {
-      const recent = await telnyx<{ data?: Array<{ cli?: string; direction?: string; status?: string; created_at?: string }> }>(
-        apiKey,
-        "GET",
-        "/detail_records?filter[record_type]=messaging&filter[date_range]=last_30_days&page[size]=500"
-      );
-      const last = (recent.ok ? (recent.data.data ?? []) : [])
-        .filter((d) => d.cli === number && d.direction === "outbound" && (d.status === "delivered" || d.status === "failed"))
-        .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))[0];
-      ok = last?.status === "delivered";
-    }
   } else if (number.startsWith("+1")) {
     const res = await telnyx<{ assignmentStatus?: string; campaignId?: string }>(
       apiKey,
