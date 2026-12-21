@@ -106,12 +106,12 @@ describe("sendAlert", () => {
     expect(c.alert.channels).toEqual(["sms", "call"]);
   });
 
-  it("texts from an unverified toll-free number that Telnyx shows delivering", async () => {
+  it("never texts from an unverified toll-free number, even one Telnyx shows delivering", async () => {
     const { calls, sendSms, deps } = setup({ delivered: [TOLLFREE.number] });
     const r = await sendAlert(deps, USER, { message: "disk 92%" });
-    expect(r.alert.channels).toEqual(["sms"]);
-    expect(sendSms).toHaveBeenCalledWith(expect.objectContaining({ from: TOLLFREE.number }));
-    expect(calls.some((c) => c.path === "/calls")).toBe(false);
+    expect(r.alert.channels).toEqual(["call"]);
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.path.startsWith("/detail_records"))).toBe(false);
   });
 
   it("does not text from a toll-free number with no verification and no deliveries", async () => {
