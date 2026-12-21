@@ -68,6 +68,7 @@ export default function AlertsDocsPage() {
             Example: <em>&ldquo;SMSHub alert: fleet-db-backup failed on dev2: pg_dump exited 1. Reply STOP to opt out.&rdquo;</em>
           </li>
           <li>When a text cannot be delivered, or the alert is critical, a phone call reads the alert to you twice.</li>
+          <li>An alert that mentions cryptocurrency is never texted from a carrier-registered number: it reaches you as a call instead.</li>
           <li>Msg&amp;data rates may apply.</li>
         </ul>
       </section>

@@ -193,6 +193,89 @@ describe("sendAlert", () => {
   });
 });
 
+describe("sendAlert over our own SIMs", () => {
+  function simFake(opts: { fails?: boolean; stopped?: boolean; users?: string[] } = {}) {
+    return {
+      enabledFor: vi.fn((userId: string) => (opts.users ?? [USER]).includes(userId)),
+      send: vi.fn(async () => (opts.fails ? { success: false, error: "no SIM is registered on the gateway" } : { success: true, from: "+16692324385", messageId: "sim:1:7" })),
+      optedOut: vi.fn(async () => Boolean(opts.stopped)),
+    };
+  }
+
+  it("texts from a SIM instead of Telnyx, crypto or not", async () => {
+    const { calls, sendSms, deps } = setup({ verified: [TOLLFREE.number] });
+    const sim = simFake();
+    const r = await sendAlert({ ...deps, sim }, USER, { message: "CoinPay vault is LOCKED (expired): payments are not forwarding" });
+    expect(r.alert.channels).toEqual(["sms"]);
+    expect(r.alert.status).toBe("sent");
+    expect(r.note).toContain("texted from our SIM +16692324385");
+    expect(sim.send).toHaveBeenCalledWith(ME, "SMSHub alert: CoinPay vault is LOCKED (expired): payments are not forwarding Reply STOP to opt out.");
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(calls.some((c) => c.path === "/calls")).toBe(false);
+
+    const plain = await sendAlert({ ...deps, sim }, USER, { message: "disk 91%" });
+    expect(plain.alert.channels).toEqual(["sms"]);
+    expect(sendSms).not.toHaveBeenCalled();
+  });
+
+  it("also calls when critical", async () => {
+    const { calls, deps } = setup();
+    const r = await sendAlert({ ...deps, sim: simFake() }, USER, { message: "db down", severity: "critical" });
+    expect(r.alert.channels).toEqual(["sms", "call"]);
+    expect(calls.some((c) => c.path === "/calls")).toBe(true);
+  });
+
+  it("needs no Telnyx number at all", async () => {
+    const { fdb, deps } = setup();
+    fdb.tables.phone_numbers = [];
+    const r = await sendAlert({ ...deps, sim: simFake() }, USER, { message: "backup failed" });
+    expect(r.alert.channels).toEqual(["sms"]);
+    await expect(sendAlert({ ...deps, sim: null }, USER, { message: "another" })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("falls back to a Telnyx text when the SIM fails, but never for crypto", async () => {
+    const { calls, sendSms, deps } = setup({ verified: [TOLLFREE.number] });
+    const sim = simFake({ fails: true });
+    const plain = await sendAlert({ ...deps, sim }, USER, { message: "disk 91%" });
+    expect(plain.alert.channels).toEqual(["sms"]);
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(plain.alert.error).toContain("sim text: no SIM is registered");
+
+    const crypto = await sendAlert({ ...deps, sim }, USER, { message: "CoinPay gas relayer is EMPTY" });
+    expect(crypto.alert.channels).toEqual(["call"]);
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(calls.filter((c) => c.path === "/calls")).toHaveLength(1);
+  });
+
+  it("is only for the accounts the gateway names", async () => {
+    const { sendSms, deps } = setup({ verified: [TOLLFREE.number] });
+    const sim = simFake({ users: ["someone-else"] });
+    const r = await sendAlert({ ...deps, sim }, USER, { message: "disk 91%" });
+    expect(sim.send).not.toHaveBeenCalled();
+    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(r.alert.channels).toEqual(["sms"]);
+  });
+
+  it("honours a STOP texted back to a SIM", async () => {
+    const { fdb, deps } = setup();
+    const sim = simFake({ stopped: true });
+    await expect(sendAlert({ ...deps, sim }, USER, { message: "disk 91%" })).rejects.toMatchObject({ status: 403 });
+    expect(sim.send).not.toHaveBeenCalled();
+    expect(fdb.tables.alert_settings[0]).toMatchObject({ consent: false });
+  });
+});
+
+describe("sendAlert and crypto without the SIM gateway", () => {
+  it("calls instead of texting crypto over Telnyx", async () => {
+    const { calls, sendSms, deps } = setup({ verified: [TOLLFREE.number] });
+    const r = await sendAlert({ ...deps, sim: null }, USER, { message: "CoinPay vault locks in 2h" });
+    expect(sendSms).not.toHaveBeenCalled();
+    expect(r.alert.channels).toEqual(["call"]);
+    expect(r.note).toContain("never texted over Telnyx");
+    expect(calls.some((c) => c.path === "/calls")).toBe(true);
+  });
+});
+
 describe("alert settings and STOP", () => {
   it("needs the consent box for a phone and records the wording", async () => {
     const fdb = new FakeDb();
