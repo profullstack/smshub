@@ -61,7 +61,7 @@ interface Envelope {
   error_code?: number;
   info?: PortInfo[];
   task_id?: number;
-  result?: Array<{ status?: string; port?: number }>;
+  result?: Array<{ status?: string; port?: number; user_id?: number }>;
   sms?: Array<{ incoming_sms_id?: number; number?: string; text?: string }>;
 }
 
@@ -179,7 +179,9 @@ async function requestJson(cfg: Config, wire: Wire, method: "GET" | "POST", path
   const url = new URL(path, cfg.url);
   const body = payload === undefined ? undefined : JSON.stringify(payload);
   let response = await wire(url, method, body);
-  if (response.status === 401) {
+  // The box now and then refuses a correct answer (a stale nonce): answer the
+  // fresh challenge once more before calling the credentials wrong.
+  for (let attempt = 0; attempt < 2 && response.status === 401; attempt++) {
     const header = response.headers["www-authenticate"];
     const digest = (Array.isArray(header) ? header : header ? [header] : []).find((v) => /^Digest\s/i.test(v));
     if (!digest) throw new Error("SIM gateway did not offer Digest auth");
@@ -204,12 +206,15 @@ export interface SimGatewayOptions {
   env?: Record<string, string | undefined>;
   wire?: Wire;
   sleep?: (ms: number) => Promise<void>;
+  /** A fresh id for each text, so its result can be told from an older one. */
+  nextId?: () => number;
 }
 
 export function createSimGateway(opts: SimGatewayOptions = {}): SimGateway {
   const config = () => simGatewayConfig(opts.env ?? process.env);
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const wireFor = (cfg: Config) => opts.wire ?? nodeWire(cfg.insecure);
+  const nextId = opts.nextId ?? (() => 1 + Math.floor(Math.random() * 2_000_000_000));
 
   /** Registered ports, in the configured order. */
   async function registered(cfg: Config): Promise<PortInfo[]> {
@@ -221,17 +226,21 @@ export function createSimGateway(opts: SimGatewayOptions = {}): SimGateway {
       .filter((i): i is PortInfo => Boolean(i) && i!.reg === "REGISTER_OK");
   }
 
-  /** SENT_OK / DELIVERED, FAILED, or still queued when the polls run out. */
-  async function outcome(cfg: Config, taskId: number): Promise<"sent" | "failed" | "queued"> {
+  /**
+   * SENT_OK / DELIVERED, FAILED, or still queued when the polls run out.
+   * Asked by the text's own id: a query by task id answers with the box's
+   * latest result whatever the id, which could be an older text's SENT_OK.
+   */
+  async function outcome(cfg: Config, userId: number): Promise<"sent" | "failed" | "queued"> {
     for (let i = 0; i < RESULT_POLLS; i++) {
       await sleep(RESULT_POLL_MS);
       let res: Envelope;
       try {
-        res = await requestJson(cfg, wireFor(cfg), "POST", "/api/query_sms_result", { task_id: [taskId] });
+        res = await requestJson(cfg, wireFor(cfg), "POST", "/api/query_sms_result", { user_id: [userId] });
       } catch {
         continue;
       }
-      const status = String(res.result?.[0]?.status ?? "").toUpperCase();
+      const status = String((res.result ?? []).find((r) => r.user_id === userId)?.status ?? "").toUpperCase();
       if (status === "SENT_OK" || status === "DELIVERED") return "sent";
       if (status.includes("FAIL")) return "failed";
     }
@@ -260,18 +269,19 @@ export function createSimGateway(opts: SimGatewayOptions = {}): SimGateway {
       let lastError = "SIM gateway did not take the text";
       for (const port of ports) {
         const from = port.number ? `+${digits(port.number)}` : `port ${port.port}`;
+        const userId = nextId();
         try {
           // 202 means the gateway queued it; the result query says what the SIM did.
           const res = await requestJson(cfg, wireFor(cfg), "POST", "/api/send_sms", {
             text: body,
             port: [port.port],
-            param: [{ number, user_id: 1 }],
+            param: [{ number, user_id: userId }],
           });
           if (res.error_code !== 202 && res.error_code !== 200) {
             lastError = `SIM gateway refused the text (${res.error_code ?? "no code"})`;
             continue;
           }
-          const state = typeof res.task_id === "number" ? await outcome(cfg, res.task_id) : "queued";
+          const state = await outcome(cfg, userId);
           if (state === "failed") {
             lastError = `the SIM on port ${port.port} could not send the text`;
             continue;
