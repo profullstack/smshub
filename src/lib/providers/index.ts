@@ -1,6 +1,7 @@
 import { TwilioProvider } from "./twilio";
 import { TelnyxProvider } from "./telnyx";
 import { PhoneNumbersBotProvider } from "./phonenumbers-bot";
+import { cryptoBlockedError, cryptoMention } from "./crypto-content";
 import { toE164 } from "./phone";
 import type {
   SendSMSParams,
@@ -39,6 +40,11 @@ export async function sendSMS(params: SendSMSParams): Promise<SendSMSResult> {
       success: false,
       error: "Rented numbers receive texts only. Sending needs your own Twilio or Telnyx number.",
     };
+  }
+  // Nothing that mentions crypto goes out over Telnyx: see ./crypto-content.
+  if (params.provider === "telnyx") {
+    const term = cryptoMention(params.body);
+    if (term) return { success: false, error: cryptoBlockedError(term) };
   }
   const provider = getProvider(params.provider);
   const to = toE164(params.to);

@@ -2,8 +2,11 @@
  * Alerts: one short message to the account's own phone (or someone on its
  * lines), sent by API, MCP or CLI.
  *
- *   text  when one of the account's Telnyx numbers can deliver SMS (a verified
- *         toll-free number or a 10DLC-registered one)
+ *   text  from one of our own SIM cards (the house SIM gateway) for the
+ *         accounts allowed to use it; otherwise when one of the account's
+ *         Telnyx numbers can deliver SMS (a verified toll-free number or a
+ *         10DLC-registered one). A text that mentions crypto never goes out
+ *         over Telnyx: it is a SIM text or a call.
  *   call  otherwise, and always for severity "critical": a Call Control call
  *         from a number on the "smshub voice menu" app that reads the alert
  *         twice and hangs up (src/lib/alerts/call.ts drives it)
@@ -16,11 +19,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendSMS, toE164 } from "@/lib/providers";
 import { telnyxRequest, type TelnyxResult } from "@/lib/providers/telnyx-api";
+import { cryptoMention } from "@/lib/providers/crypto-content";
+import { simGateway, type SimGateway } from "@/lib/providers/sim-gateway";
 import { lineApiKey, lineLocked } from "@/lib/lines/credentials";
 import { LOCKED_MESSAGE, PROVIDER_COLS, type ProviderRowLike } from "@/lib/vault/provider-credentials";
 import { findOrCreateThread } from "@/lib/inbound";
 import { encodeState, voiceWebhookUrl } from "@/lib/voice/telnyx-voice";
 import { CONSENT_TEXT } from "./consent";
+import { noteAlertOptOut } from "./opt-out";
 
 export { CONSENT_TEXT };
 export const SEVERITIES = ["info", "warning", "critical"] as const;
@@ -48,6 +54,8 @@ export interface AlertDeps {
   db: SupabaseClient;
   telnyx?: Telnyx;
   sendSms?: typeof sendSMS;
+  /** The house SIM gateway; null turns it off. Defaults to the configured one. */
+  sim?: SimGateway | null;
   now?: () => number;
 }
 
@@ -388,20 +396,38 @@ export async function sendAlert(
   if (hour.length >= MAX_PER_HOUR) throw new AlertError(429, `At most ${MAX_PER_HOUR} alerts an hour`);
   const callsLeft = MAX_CALLS_PER_HOUR - hour.filter((a) => (a.channels ?? []).includes("call")).length;
 
+  const sim = deps.sim === undefined ? simGateway : deps.sim;
+  const useSim = Boolean(sim?.enabledFor(userId));
+  // Telnyx never carries a text that mentions crypto.
+  const crypto = cryptoMention(message);
+
   const seen = { locked: 0 };
   const lines = await telnyxLines(db, userId, seen);
-  if (!lines.length && seen.locked) throw new AlertError(423, LOCKED_MESSAGE);
-  if (!lines.length) throw new AlertError(409, "Alerts need a Telnyx number of your own on this account (Settings > Providers)");
-  let smsLine: Line | null = null;
-  for (const line of lines) {
-    if (await smsDeliverable(telnyx, line.apiKey, line.number, nowMs)) {
-      smsLine = line;
-      break;
+  if (!useSim) {
+    if (!lines.length && seen.locked) throw new AlertError(423, LOCKED_MESSAGE);
+    if (!lines.length) throw new AlertError(409, "Alerts need a Telnyx number of your own on this account (Settings > Providers)");
+  }
+  if (useSim) {
+    // A STOP texted back to a SIM ends alerts to that phone, like one to a Telnyx line.
+    const stopped = await sim!.optedOut(to).catch(() => false);
+    if (stopped) {
+      await noteAlertOptOut(db, to, "STOP", nowIso);
+      throw new AlertError(403, "This phone replied STOP; it can text START to the same number to get alerts again");
     }
   }
-  let wantCall = !smsLine || severity === "critical";
+  let smsLine: Line | null = null;
+  if (!crypto) {
+    for (const line of lines) {
+      if (await smsDeliverable(telnyx, line.apiKey, line.number, nowMs)) {
+        smsLine = line;
+        break;
+      }
+    }
+  }
+  const canText = useSim || Boolean(smsLine);
+  let wantCall = !canText || severity === "critical";
   if (wantCall && callsLeft <= 0) {
-    if (!smsLine) throw new AlertError(429, `At most ${MAX_CALLS_PER_HOUR} alert calls an hour`);
+    if (!canText) throw new AlertError(429, `At most ${MAX_CALLS_PER_HOUR} alert calls an hour`);
     wantCall = false;
   }
 
@@ -417,9 +443,22 @@ export async function sendAlert(
   const notes: string[] = [];
   const patch: Partial<AlertRow> = {};
 
-  if (smsLine) {
+  const body = `SMSHub alert: ${message} Reply STOP to opt out.`;
+  let texted = false;
+  if (useSim) {
+    const res = await sim!.send(to, body);
+    if (res.success) {
+      texted = true;
+      channels.push("sms");
+      notes.push(`texted from our SIM ${res.from ?? ""}`.trim());
+    } else {
+      errors.push(`sim text: ${res.error || "send failed"}`);
+    }
+  }
+  if (texted) {
+    // Sent from a SIM: Telnyx is not asked to text as well.
+  } else if (smsLine) {
     const thread = await findOrCreateThread(db, userId, smsLine.id, to, nowIso);
-    const body = `SMSHub alert: ${message} Reply STOP to opt out.`;
     const res = await sms({ to, from: smsLine.number, body, provider: "telnyx", credentials: { apiKey: smsLine.apiKey, apiSecret: null } });
     const { data: msg } = await db
       .from("messages")
@@ -444,9 +483,13 @@ export async function sendAlert(
       // A text that fails falls back to a call.
       if (!wantCall && callsLeft > 0) wantCall = true;
     }
+  } else if (crypto) {
+    notes.push(`it mentions crypto ("${crypto}"), which is never texted over Telnyx, so it calls`);
   } else {
     notes.push("no number on this account can text yet (toll-free verification or 10DLC pending), so it calls");
   }
+  // Nothing was texted: a call is the only way left to reach the phone.
+  if (!channels.includes("sms") && !wantCall && callsLeft > 0) wantCall = true;
 
   if (wantCall) {
     const call = await placeAlertCall(db, telnyx, userId, alert.id, to, message, lines, nowIso);
