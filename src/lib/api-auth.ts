@@ -13,6 +13,33 @@ export interface ApiKeyUser {
 }
 
 /**
+ * The api_keys table could not be read (database down, disk full, PostgREST
+ * schema cache not ready). This is NOT a bad key: callers answer 503, never
+ * 401, so clients (fleet `alert`, ThreatCrush) do not report a valid key as
+ * rejected during a database outage (2026-12-22 17:12-17:35Z).
+ */
+export class ApiKeyLookupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ApiKeyLookupError";
+  }
+}
+
+export type ApiKeyCheck = { auth: ApiKeyUser } | { error: string; status: 401 | 503 };
+
+/** 401 for a missing or unknown key, 503 when the key table could not be read. */
+export async function checkApiKey(request: Request): Promise<ApiKeyCheck> {
+  try {
+    const auth = await authenticateApiKey(request);
+    return auth ? { auth } : { error: "Invalid API key", status: 401 };
+  } catch (e) {
+    if (!(e instanceof ApiKeyLookupError)) throw e;
+    console.error(e.message);
+    return { error: "API key could not be checked: service temporarily unavailable", status: 503 };
+  }
+}
+
+/**
  * Hash an API key for storage/lookup.
  */
 export function hashApiKey(key: string): string {
@@ -33,7 +60,8 @@ export function generateApiKey(): string {
 
 /**
  * Authenticate a request using X-API-Key header.
- * Returns the user info or null if invalid.
+ * Returns the user info, or null if the key is missing or unknown.
+ * Throws ApiKeyLookupError when the lookup itself failed.
  */
 export async function authenticateApiKey(
   request: Request
@@ -44,12 +72,13 @@ export async function authenticateApiKey(
   const keyHash = hashApiKey(apiKey);
   const supabase = createServiceClient();
 
-  const { data: keyRecord } = await supabase
+  const { data: keyRecord, error } = await supabase
     .from("api_keys")
     .select("id, user_id")
     .eq("key_hash", keyHash)
-    .single();
+    .maybeSingle();
 
+  if (error) throw new ApiKeyLookupError(`api key lookup failed: ${error.message || error.code || "unknown error"}`);
   if (!keyRecord) return null;
 
   // Update last_used_at (fire and forget)

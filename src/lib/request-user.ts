@@ -3,7 +3,7 @@
  * for the v1 API, MCP and CLI, or the browser session for the web app.
  */
 
-import { authenticateApiKey, checkApiKeyRateLimit } from "@/lib/api-auth";
+import { checkApiKey, checkApiKeyRateLimit } from "@/lib/api-auth";
 import { createServerSupabaseClient, createServiceClient } from "@/lib/supabase/server";
 
 export interface RequestUser {
@@ -25,8 +25,9 @@ export async function resolveUser(request: Request, opts: { allowSession?: boole
   if (key) {
     const headers = new Headers(request.headers);
     headers.set("X-API-Key", key);
-    const auth = await authenticateApiKey(new Request(request.url, { headers }));
-    if (!auth) return { error: "Invalid API key", status: 401 };
+    const checked = await checkApiKey(new Request(request.url, { headers }));
+    if ("error" in checked) return checked;
+    const auth = checked.auth;
     const rl = checkApiKeyRateLimit(auth.keyId);
     if (!rl.allowed) return { error: "Rate limit exceeded", status: 429 };
     const { data } = await createServiceClient().auth.admin.getUserById(auth.userId);

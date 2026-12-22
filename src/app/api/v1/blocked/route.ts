@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { createServiceClient } from "@/lib/supabase/server";
-import { authenticateApiKey, checkApiKeyRateLimit } from "@/lib/api-auth";
+import { checkApiKey, checkApiKeyRateLimit } from "@/lib/api-auth";
 import { isBlockReason, listBlocked, setBlocked, type BlockReason } from "@/lib/blocking";
 
 async function authed(request: Request) {
-  const auth = await authenticateApiKey(request);
-  if (!auth) return { res: NextResponse.json({ error: "Invalid API key" }, { status: 401 }) };
+  const checked = await checkApiKey(request);
+  if ("error" in checked) return { res: NextResponse.json({ error: checked.error }, { status: checked.status }) };
+  const auth = checked.auth;
   if (!checkApiKeyRateLimit(auth.keyId).allowed) {
     return { res: NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 }) };
   }
