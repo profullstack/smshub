@@ -1,5 +1,5 @@
 /**
- * Send one SMS from one of the caller's own numbers. Shared by the v1 API,
+ * Send one SMS (or, with channel "whatsapp", one WhatsApp message) from one of the caller's own numbers. Shared by the v1 API,
  * MCP (send_message) and the CLI (smshub-cli send). Rented numbers are
  * receive-only; sendSMS refuses them.
  */
@@ -9,6 +9,8 @@ import { sendSMS, toE164 } from "@/lib/providers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isUuid } from "@/lib/conversations";
 import { emitOutbound } from "@/lib/webhooks/events";
+import { cleanTemplate, isBsuid } from "@/lib/whatsapp/message";
+import { pickWhatsAppNumber, sendWhatsApp, WhatsAppError } from "@/lib/whatsapp/service";
 import { openProvider, PROVIDER_COLS, VaultLockedError, type ProviderRowLike } from "@/lib/vault/provider-credentials";
 
 export const SEND_RATE_LIMIT = { limit: 10, windowMs: 60 * 1000 };
@@ -31,6 +33,10 @@ export interface SendInput {
   phone_number_id?: unknown;
   message?: unknown;
   media_url?: unknown;
+  /** "sms" (default) or "whatsapp". */
+  channel?: unknown;
+  /** WhatsApp only: { name, language?, params? }, an approved template, needed outside the 24-hour window. */
+  template?: unknown;
 }
 
 export interface NumberRow {
@@ -69,6 +75,9 @@ export async function sendMessage(db: SupabaseClient, userId: string, input: Sen
   const message = typeof input.message === "string" ? input.message : "";
   const mediaUrl = typeof input.media_url === "string" && input.media_url ? input.media_url : undefined;
   const ref = [input.phone_number_id, input.from].find((v) => typeof v === "string" && v.trim()) as string | undefined;
+  if (input.channel === "whatsapp") return sendOnWhatsApp(db, userId, { to, message, mediaUrl, ref: ref?.trim() ?? null, template: input.template });
+  if (input.channel !== undefined && input.channel !== "sms") throw new SendError("channel must be sms or whatsapp", 400);
+  if (input.template !== undefined) throw new SendError("template works only with channel whatsapp", 400);
   if (!to || !message.trim()) throw new SendError("Missing required fields: to, message", 400);
   if (message.length > MAX_BODY) throw new SendError(`message is longer than ${MAX_BODY} characters`, 400);
   if (!toE164(to)) throw new SendError(`Invalid recipient "${to}": use one phone number, e.g. +14155551234`, 400);
@@ -80,6 +89,29 @@ export async function sendMessage(db: SupabaseClient, userId: string, input: Sen
   const sent = await sendFromNumber(db, userId, number, toE164(to)!, message, mediaUrl);
   if (!sent.ok) throw new SendError(sent.error, sent.locked ? 423 : 502);
   return { message: sent.message, from: number.number, to: sent.to, remaining: rl.remaining };
+}
+
+async function sendOnWhatsApp(
+  db: SupabaseClient,
+  userId: string,
+  input: { to: string; message: string; mediaUrl?: string; ref: string | null; template: unknown }
+) {
+  const template = input.template == null ? null : cleanTemplate(input.template);
+  if (input.template != null && !template) throw new SendError("template must be { name, language, params: [text, ...] }", 400);
+  if (!input.to || (!template && !input.message.trim())) throw new SendError("Missing required fields: to, and message or template", 400);
+  const to = isBsuid(input.to) ? input.to : toE164(input.to);
+  if (!to) throw new SendError(`Invalid recipient "${input.to}": use one phone number, e.g. +14155551234`, 400);
+
+  const rl = checkRateLimit(`send:${userId}`, SEND_RATE_LIMIT);
+  if (!rl.allowed) throw new SendError("Rate limit exceeded", 429, rl.retryAfterMs);
+  try {
+    const from = input.ref ? (isUuid(input.ref) ? input.ref : (toE164(input.ref) ?? input.ref)) : await pickWhatsAppNumber(db, userId);
+    const sent = await sendWhatsApp(db, userId, from, { to, text: input.message, mediaUrl: input.mediaUrl, template });
+    return { ...sent, remaining: rl.remaining };
+  } catch (e) {
+    if (e instanceof WhatsAppError || e instanceof VaultLockedError) throw new SendError(e.message, e.status);
+    throw e;
+  }
 }
 
 /**
@@ -116,11 +148,12 @@ export async function sendFromNumber(
     .eq("user_id", userId)
     .eq("contact_id", contact!.id)
     .eq("phone_number_id", number.id)
+    .eq("channel", "sms")
     .maybeSingle();
   if (!conversation) {
     ({ data: conversation } = await db
       .from("conversations")
-      .insert({ user_id: userId, contact_id: contact!.id, phone_number_id: number.id, last_message_at: new Date().toISOString() })
+      .insert({ user_id: userId, contact_id: contact!.id, phone_number_id: number.id, channel: "sms", last_message_at: new Date().toISOString() })
       .select("id")
       .single());
   }

@@ -14,6 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 const GUIDES = [
   { href: "/docs/telnyx", name: "Telnyx", desc: "API key only. We set up the webhook for you." },
   { href: "/docs/twilio", name: "Twilio", desc: "Account SID, Auth Token and one webhook URL." },
+  { href: "/docs/whatsapp", name: "WhatsApp", desc: "Use WhatsApp from your inbox, with no app on your phone." },
   { href: "/phonenumbers", name: "Rented numbers", desc: "Managed numbers, nothing to set up." },
   { href: "/docs/api", name: "API, CLI and MCP", desc: "Send and read texts from code, the terminal or an AI agent." },
 ];

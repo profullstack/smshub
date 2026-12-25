@@ -23,6 +23,7 @@ export interface Endpoint {
 }
 
 const id = (description: string): Param => ({ name: "id", in: "path", type: "string", required: true, description });
+const WID: Param = { name: "id", in: "path", type: "string", required: true, description: "Number id or E.164 number." };
 
 export const ENDPOINTS: Endpoint[] = [
   { method: "GET", path: "/api/v1/numbers", summary: "Your numbers (rented and your own), plan and rental price.", cli: "numbers", mcp: "list_numbers" },
@@ -93,16 +94,37 @@ export const ENDPOINTS: Endpoint[] = [
   {
     method: "POST",
     path: "/api/v1/messages/send",
-    summary: "Send one SMS from your own Twilio or Telnyx number. Rented numbers receive only. 10 per minute.",
+    summary: "Send one SMS from your own Twilio or Telnyx number, or a WhatsApp message with channel whatsapp. Rented numbers cannot send SMS and only reply on WhatsApp. 10 per minute.",
     params: [
       { name: "to", in: "body", type: "string", required: true, description: "Recipient, E.164 (+14155551234)." },
-      { name: "message", in: "body", type: "string", required: true, description: "Up to 1600 characters." },
+      { name: "message", in: "body", type: "string", description: "Up to 1600 characters (WhatsApp: 4096 bytes). Required unless template is given." },
       { name: "from", in: "body", type: "string", description: "Your number (E.164) or its id; optional when only one of your numbers can send." },
-      { name: "media_url", in: "body", type: "string", description: "Public image URL to send as MMS." },
+      { name: "media_url", in: "body", type: "string", description: "Public image URL to send as MMS. WhatsApp also takes video, audio and documents." },
+      { name: "channel", in: "body", type: "string", description: "sms (default) or whatsapp." },
+      { name: "template", in: "body", type: "string", description: "WhatsApp only: JSON { name, language, params }, an approved template. Needed outside the 24 hours after their last message." },
     ],
     cli: "send",
     mcp: "send_message",
   },
+  { method: "GET", path: "/api/v1/whatsapp", summary: "Your numbers and whether each is on WhatsApp.", cli: "whatsapp", mcp: "list_whatsapp" },
+  {
+    method: "POST",
+    path: "/api/v1/whatsapp/{id}/connect",
+    summary: "Start connecting a number to WhatsApp. Returns the url where its owner signs in to Meta once, and the steps.",
+    params: [WID],
+    cli: "whatsapp connect",
+    mcp: "connect_whatsapp",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/whatsapp/{id}/check",
+    summary: "Check whether the number is live, and route its incoming WhatsApp messages to the inbox.",
+    params: [WID],
+    cli: "whatsapp check",
+    mcp: "check_whatsapp",
+  },
+  { method: "GET", path: "/api/v1/whatsapp/{id}/templates", summary: "Approved WhatsApp templates.", params: [WID], cli: "whatsapp templates", mcp: "whatsapp_templates" },
+  { method: "DELETE", path: "/api/v1/whatsapp/{id}", summary: "Take the number off WhatsApp. SMS keeps working.", params: [WID], cli: "whatsapp off", mcp: "disconnect_whatsapp" },
   { method: "GET", path: "/api/v1/groups", summary: "Your contact groups: named lists of people you text together.", cli: "groups", mcp: "list_groups" },
   {
     method: "POST",

@@ -361,6 +361,9 @@ export default function SettingsPage() {
               <Link href="/settings/lines" className="text-sm text-blue-400 hover:text-blue-300">
                 Who shares each number (names, voice menu, text prefixes) →
               </Link>
+              <Link href="/settings/whatsapp" className="text-sm text-blue-400 hover:text-blue-300">
+                WhatsApp (no app needed) →
+              </Link>
               <Link href="/settings/alerts" className="text-sm text-blue-400 hover:text-blue-300">
                 Alerts to your phone (text or call) →
               </Link>

@@ -60,6 +60,21 @@ describe("Telnyx webhooks from a bring-your-own account", () => {
     delete process.env.TELNYX_PUBLIC_KEY;
   });
 
+  it("stores a WhatsApp message in its own thread, and refuses one signed by a stranger", async () => {
+    const { POST } = await import("@/app/api/webhooks/telnyx/route");
+    const whatsapp = {
+      data: {
+        event_type: "message.received",
+        id: "evt-wa",
+        payload: { id: "wa-in-1", type: "WHATSAPP", from: { phone_number: "+15550001111" }, to: "+17139303938", body: { from: "+15550001111", type: "text", text: { body: "hola" } } },
+      },
+    };
+    expect((await POST(signedRequest("/api/webhooks/telnyx", keyPair().privateKey, whatsapp))).status).toBe(403);
+    expect((await POST(signedRequest("/api/webhooks/telnyx", customer.privateKey, whatsapp))).status).toBe(200);
+    expect(db.rows("messages")).toEqual([expect.objectContaining({ body: "hola", provider_message_id: "wa-in-1" })]);
+    expect(db.rows("conversations")).toEqual([expect.objectContaining({ channel: "whatsapp" })]);
+  });
+
   it("fetches the account's key on first use, keeps it, and stores the text", async () => {
     const { POST } = await import("@/app/api/webhooks/telnyx/route");
     const res = await POST(signedRequest("/api/webhooks/telnyx", customer.privateKey, inbound));

@@ -35,6 +35,10 @@ export interface InboundMessage {
   providerMessageId: string;
   provider: ProviderType;
   mediaUrl?: string;
+  /** Absent means a text. */
+  channel?: "sms" | "whatsapp";
+  /** WhatsApp media only: image, video, audio, document or sticker. */
+  mediaType?: string;
 }
 
 export interface SMSProvider {

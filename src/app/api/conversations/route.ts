@@ -27,7 +27,7 @@ export async function GET(request: Request) {
         *,
         unread_count,
         contacts (id, phone, name, blocked_at, block_reason),
-        phone_numbers (id, number, friendly_name),
+        phone_numbers (id, number, friendly_name, managed),
         messages (id, body, direction, status, created_at)
       `
       )

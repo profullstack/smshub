@@ -58,10 +58,11 @@ export async function recordInbound(
   // "K: running late" on a line whose contacts book has prefix K is filed
   // into K's thread, keeping who really sent it; anything else stays in the
   // sender's own thread on this line.
-  const routed = await routeByPrefix(db, phoneNumber, inbound.body);
+  const channel = inbound.channel ?? "sms";
+  const routed = channel === "sms" ? await routeByPrefix(db, phoneNumber, inbound.body) : null;
   const threadPhone = routed?.contact.forward_to ?? inbound.from;
   const now = new Date().toISOString();
-  const conversation = await findOrCreateThread(db, userId, phoneNumber.id, threadPhone, now);
+  const conversation = await findOrCreateThread(db, userId, phoneNumber.id, threadPhone, now, channel);
 
   const { data: message } = await db
     .from("messages")
@@ -73,6 +74,7 @@ export async function recordInbound(
       provider: inbound.provider,
       provider_message_id: inbound.providerMessageId || null,
       media_url: inbound.mediaUrl ?? null,
+      ...(inbound.mediaType ? { media_type: inbound.mediaType } : {}),
       ...(routed ? { routed_from: inbound.from } : {}),
     })
     .select("id, created_at")
@@ -90,6 +92,7 @@ export async function recordInbound(
     {
       message_id: message?.id ?? null,
       conversation_id: conversation.id,
+      channel,
       phone_number_id: phoneNumber.id,
       number: phoneNumber.number,
       from: inbound.from,
@@ -105,7 +108,7 @@ export async function recordInbound(
     await forwardRouted(db, phoneNumber, conversation.id, routed.contact.forward_to, inbound.from, routed.text);
   }
   // Groups: STOP opts out of them; a member's text to a relay group's number goes on to the group.
-  if (!routed) await onGroupInbound(db, phoneNumber, inbound.from, inbound.body).catch((e) => console.error("group relay:", e));
+  if (!routed && channel === "sms") await onGroupInbound(db, phoneNumber, inbound.from, inbound.body).catch((e) => console.error("group relay:", e));
   return { messageId: message?.id ?? null, duplicate: false };
 }
 
@@ -115,7 +118,8 @@ export async function findOrCreateThread(
   userId: string,
   phoneNumberId: string,
   phone: string,
-  now = new Date().toISOString()
+  now = new Date().toISOString(),
+  channel: "sms" | "whatsapp" = "sms"
 ): Promise<{ id: string; contact_id: string }> {
   let { data: contact } = await db
     .from("contacts")
@@ -136,12 +140,13 @@ export async function findOrCreateThread(
     .eq("user_id", userId)
     .eq("contact_id", contact.id)
     .eq("phone_number_id", phoneNumberId)
+    .eq("channel", channel)
     .limit(1)
     .maybeSingle();
   if (!conversation) {
     const { data } = await db
       .from("conversations")
-      .insert({ user_id: userId, contact_id: contact.id, phone_number_id: phoneNumberId, last_message_at: now })
+      .insert({ user_id: userId, contact_id: contact.id, phone_number_id: phoneNumberId, channel, last_message_at: now })
       .select("id")
       .single();
     conversation = data;

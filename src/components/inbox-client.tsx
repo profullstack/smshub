@@ -5,6 +5,8 @@ import { failureReason } from "@/lib/message-status";
 import { useInbox, type Conversation } from "@/hooks/use-inbox";
 import { NewMessageModal } from "./new-message-modal";
 import { ContactNameEditor } from "./contact-name-editor";
+import { MessageMedia } from "./message-media";
+import { WhatsAppBadge, windowIsOpen, WindowClosed } from "./whatsapp";
 import { Logo } from "./logo";
 import type { LineNumber } from "@/lib/inbox-lines";
 import { safePayUrl } from "@/lib/managed-numbers/recovery";
@@ -130,6 +132,7 @@ export function InboxClient({
     handleDelete,
     handleLogout,
     reloadConversations,
+    reloadMessages,
     handleContactUpdated,
   } = useInbox(initialConversations, numbers);
   const [showNewMessage, setShowNewMessage] = useState(!!compose);
@@ -340,8 +343,9 @@ export function InboxClient({
                       {convo.archived && <span className="text-xs text-yellow-500 ml-1">📦</span>}
                       {convo.contacts?.blocked_at && <span className="text-xs text-orange-400 ml-1" title={`Blocked: ${convo.contacts.block_reason ?? "spam"}`}>🚫</span>}
                     </div>
-                    <div className="text-sm text-gray-400 truncate">
-                      {convo.phone_numbers?.friendly_name || convo.phone_numbers?.number}
+                    <div className="flex items-center gap-1.5 text-sm text-gray-400">
+                      {convo.channel === "whatsapp" && <WhatsAppBadge />}
+                      <span className="truncate">{convo.phone_numbers?.friendly_name || convo.phone_numbers?.number}</span>
                     </div>
                   </div>
                   {unread > 0 && (
@@ -373,7 +377,8 @@ export function InboxClient({
                   <div className="text-sm text-gray-400">
                     via{" "}
                     {selectedConvo.phone_numbers?.friendly_name ||
-                      selectedConvo.phone_numbers?.number}
+                      selectedConvo.phone_numbers?.number}{" "}
+                    {selectedConvo.channel === "whatsapp" && <WhatsAppBadge />}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -436,16 +441,7 @@ export function InboxClient({
                     }`}
                   >
                     {/* MMS image */}
-                    {msg.media_url && (
-                      <div className="mb-2">
-                        <img
-                          src={msg.media_url}
-                          alt="MMS attachment"
-                          className="max-w-full rounded-lg cursor-pointer"
-                          onClick={() => window.open(msg.media_url!, "_blank")}
-                        />
-                      </div>
-                    )}
+                    {msg.media_url && <MessageMedia url={msg.media_url} type={msg.media_type} className="mb-2" />}
                     {msg.routed_from && (
                       <p className="text-xs text-gray-400 mb-1">From {msg.routed_from}</p>
                     )}
@@ -485,6 +481,14 @@ export function InboxClient({
             </div>
 
             {/* Input */}
+            {selectedConvo.channel === "whatsapp" && messages.some((m) => m.conversation_id === selectedConvo.id) && !windowIsOpen(messages) ? (
+              <WindowClosed
+                rented={Boolean(selectedConvo.phone_numbers?.managed)}
+                numberId={selectedConvo.phone_number_id}
+                to={selectedConvo.contacts?.phone ?? ""}
+                onSent={reloadMessages}
+              />
+            ) : (
             <form
               onSubmit={handleSend}
               className="p-4 border-t border-gray-800 bg-gray-900"
@@ -515,6 +519,7 @@ export function InboxClient({
                 </button>
               </div>
             </form>
+            )}
           </>
         ) : (
           <div className="flex-1 flex items-center justify-center text-gray-500">

@@ -4,6 +4,7 @@ import { getProvider } from "@/lib/providers";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { applyTelnyxStatus, isTelnyxStatusEvent, parseTelnyxStatusEvent } from "@/lib/providers/telnyx-status";
 import { findActiveNumber, recordInbound } from "@/lib/inbound";
+import { inboundTo, isWhatsAppPayload, parseWhatsAppInbound } from "@/lib/whatsapp/message";
 import { telnyxProviderPublicKey } from "@/lib/providers/telnyx-webhook-auth";
 
 const WEBHOOK_RATE_LIMIT = { limit: 100, windowMs: 60 * 1000 };
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
     const payload = data?.payload ?? {};
     const ourNumber =
       eventType === "message.received"
-        ? String((payload.to as { phone_number?: string }[] | undefined)?.[0]?.phone_number ?? "")
+        ? inboundTo(payload)
         : String((payload.from as { phone_number?: string } | undefined)?.phone_number ?? "");
     let phoneNumber: Awaited<ReturnType<typeof findActiveNumber>> | undefined;
     const owner = async () => (phoneNumber ??= await findActiveNumber(supabase, ourNumber));
@@ -84,7 +85,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    await recordInbound(supabase, target, provider.parseWebhook(body, headers));
+    const inbound = isWhatsAppPayload(payload) ? parseWhatsAppInbound(body) : provider.parseWebhook(body, headers);
+    if (inbound) await recordInbound(supabase, target, inbound);
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Telnyx webhook error:", error);

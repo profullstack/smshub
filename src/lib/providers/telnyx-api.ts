@@ -27,7 +27,7 @@ export interface TelnyxMessagingNumber {
 
 export async function telnyxRequest<T = Record<string, unknown>>(
   apiKey: string,
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   path: string,
   body?: unknown
 ): Promise<TelnyxResult<T>> {

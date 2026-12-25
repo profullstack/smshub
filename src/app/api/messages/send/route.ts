@@ -1,6 +1,7 @@
 import { emitOutbound } from "@/lib/webhooks/events";
 import { NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { SendError, sendMessage } from "@/lib/messages/send";
+import { createServerSupabaseClient, createServiceClient } from "@/lib/supabase/server";
 import { sendSMS } from "@/lib/providers";
 import { withRetry } from "@/lib/retry";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -19,6 +20,24 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const body = await request.json();
+    if (body?.channel === "whatsapp") {
+      try {
+        const sent = await sendMessage(createServiceClient(), user.id, {
+          channel: "whatsapp",
+          to: body.to,
+          phone_number_id: body.phoneNumberId,
+          message: body.message,
+          media_url: body.mediaUrl,
+          template: body.template,
+        });
+        return NextResponse.json({ message: sent.message });
+      } catch (e) {
+        if (e instanceof SendError) return NextResponse.json({ error: e.message }, { status: e.status });
+        throw e;
+      }
+    }
+
     // Rate limit: 10 sends per minute per user
     const rl = checkRateLimit(`send:${user.id}`, SEND_RATE_LIMIT);
     if (!rl.allowed) {
@@ -33,7 +52,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
     const { to, phoneNumberId, message, mediaUrl } = body;
 
     if (!to || !phoneNumberId || !message) {
@@ -105,6 +123,7 @@ export async function POST(request: Request) {
       .eq("user_id", user.id)
       .eq("contact_id", contact!.id)
       .eq("phone_number_id", phoneNumberId)
+      .eq("channel", "sms")
       .single();
 
     if (!conversation) {
@@ -114,6 +133,7 @@ export async function POST(request: Request) {
           user_id: user.id,
           contact_id: contact!.id,
           phone_number_id: phoneNumberId,
+          channel: "sms",
           last_message_at: new Date().toISOString(),
         })
         .select()

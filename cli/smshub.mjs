@@ -17,6 +17,10 @@
 //   smshub-cli group <id>                    one group and its members (id or external_ref)
 //   smshub-cli group add <id> +1415...[=Kim] [...]   add members
 //   smshub-cli group remove <id> <phone>     remove a member
+//   smshub-cli send <to> "<message>" --whatsapp               reply on WhatsApp (within 24 h of their last message)
+//   smshub-cli send <to> --template <name> [--lang en_US] [--param v ...]   start a WhatsApp chat with an approved template
+//   smshub-cli whatsapp                      which of your numbers are on WhatsApp (no app needed)
+//   smshub-cli whatsapp connect|check|templates|off <number>
 //   smshub-cli group send <id> "<message>" [--from <number>]   text every member (STOPped ones skipped)
 //   smshub-cli group relay <id> on|off       members' replies go to the whole group (SMS group chat)
 //   smshub-cli group rm <id>                 delete a group
@@ -57,7 +61,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { webcrypto } from "node:crypto";
 
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 const CONFIG_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "smshub");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 
@@ -423,12 +427,42 @@ const commands = {
   async send(args) {
     const to = args._[1];
     const message = args._.slice(2).join(" ").trim() || (typeof args.message === "string" ? args.message : "");
-    if (!to || !message) throw new ApiError('Usage: smshub-cli send +14155550123 "hello" [--from <number>]');
+    const template = typeof args.template === "string" ? args.template : null;
+    if (!to || (!message && !template)) throw new ApiError('Usage: smshub-cli send +14155550123 "hello" [--from <number>] [--whatsapp | --template <name>]');
     const body = { to, message };
+    if (args.whatsapp || template) body.channel = "whatsapp";
+    if (template) body.template = { name: template, language: typeof args.lang === "string" ? args.lang : "en_US", params: args.param === undefined ? [] : [].concat(args.param).map(String) };
     if (args.from && args.from !== true) body.from = await resolveLine(String(args.from));
     if (args.media && args.media !== true) body.media_url = args.media;
     const res = await api("/api/v1/messages/send", { method: "POST", body });
     print(args, res, (r) => console.log(`sent ${r.from} -> ${r.to}  ${r.message?.id ?? ""}`));
+  },
+
+  async whatsapp(args) {
+    const sub = args._[1] || "list";
+    const lineOf = (l) => `${l.number}  ${l.status}${l.replies_left != null && l.status === "connected" ? `  ${l.replies_left} replies left this month` : ""}${l.detail ? `  (${l.detail})` : ""}`;
+    if (sub === "list") {
+      const { lines } = await api("/api/v1/whatsapp");
+      return print(args, { lines }, () => {
+        if (!lines.length) console.log("No numbers yet.");
+        for (const l of lines) console.log(lineOf(l));
+      });
+    }
+    if (!["connect", "check", "templates", "off"].includes(sub) || !args._[2]) throw new ApiError("Usage: smshub-cli whatsapp [connect|check|templates|off <number>]");
+    const base = `/api/v1/whatsapp/${await resolveLine(String(args._[2]))}`;
+    if (sub === "templates") {
+      const { templates } = await api(`${base}/templates`);
+      return print(args, { templates }, () => {
+        if (!templates.length) console.log("No approved templates.");
+        for (const t of templates) console.log(`${t.name}  ${t.language}  ${t.params} value(s)${t.sendable ? "" : "  (not sendable from smshub)"}\n    ${t.body}`);
+      });
+    }
+    const d = await api(sub === "off" ? base : `${base}/${sub}`, { method: sub === "off" ? "DELETE" : "POST" });
+    print(args, d, (d) => {
+      console.log(lineOf(d.line));
+      if (d.steps) console.log(d.steps);
+      if (d.url) console.log(d.url);
+    });
   },
 
   async groups(args) {
