@@ -5,7 +5,9 @@ import { SendError, sendMessage } from "@/lib/messages/send";
 
 /**
  * Send one SMS: { to, message, from?, media_url? }. `from` is one of your
- * numbers (E.164 or its id); optional when only one of them can send.
+ * numbers (E.164 or its id); optional when only one of them can send. With
+ * channel "whatsapp" it goes over WhatsApp instead; template is for messages
+ * outside the 24-hour reply window.
  */
 export async function POST(request: Request) {
   const who = await resolveUser(request, { allowSession: false });

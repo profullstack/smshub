@@ -9,6 +9,8 @@ import { createOrder, OrderError } from "@/lib/managed-numbers/service";
 import { conversationMessages, isUuid, listConversations } from "@/lib/conversations";
 import { addMembers, getGroup, listGroups, saveGroup, sendToGroup } from "@/lib/groups";
 import { SendError, sendMessage } from "@/lib/messages/send";
+import { checkWhatsApp, connectWhatsApp, disconnectWhatsApp, listTemplates, listWhatsApp, WhatsAppError } from "@/lib/whatsapp/service";
+import { VaultLockedError } from "@/lib/vault/provider-credentials";
 import { isBlockReason, listBlocked, setBlocked } from "@/lib/blocking";
 import type { RequestUser } from "@/lib/request-user";
 import type { Source } from "@/lib/attribution";
@@ -87,17 +89,55 @@ const TOOLS: Tool[] = [
   {
     name: "send_message",
     description:
-      "Send one SMS from one of your own (Twilio/Telnyx) numbers. Rented numbers receive only. 10 sends per minute.",
+      "Send one SMS from one of your own (Twilio/Telnyx) numbers, or with channel whatsapp one WhatsApp message from a number connected to WhatsApp. Rented numbers cannot send SMS and only reply on WhatsApp. WhatsApp takes free-form text only within 24 hours of the person's last message; outside that pass an approved template. 10 sends per minute.",
     inputSchema: obj(
       {
         to: { type: "string", description: "Recipient, E.164, e.g. +14155551234." },
         message: { type: "string", maxLength: 1600 },
         from: { type: "string", description: "Your number (E.164) or its id from list_numbers; optional if only one of your numbers can send." },
-        media_url: { type: "string", description: "Optional public image URL to send as MMS." },
+        media_url: { type: "string", description: "Optional public image URL to send as MMS (WhatsApp: image, video, audio or document)." },
+        channel: { type: "string", enum: ["sms", "whatsapp"], default: "sms" },
+        template: {
+          type: "object",
+          description: "WhatsApp only, in place of message: an approved template from whatsapp_templates.",
+          properties: { name: { type: "string" }, language: { type: "string", default: "en_US" }, params: { type: "array", items: { type: "string" } } },
+          required: ["name"],
+        },
       },
-      ["to", "message"]
+      ["to"]
     ),
     run: (c, a) => sendMessage(c.db, c.user.userId, a),
+  },
+  {
+    name: "list_whatsapp",
+    description: "Which of your numbers are on WhatsApp, how each one connects, and replies left this month on rented ones.",
+    inputSchema: obj({}),
+    run: async (c) => ({ lines: await listWhatsApp(c.db, c.user.userId) }),
+  },
+  {
+    name: "connect_whatsapp",
+    description:
+      "Start putting one of your numbers on WhatsApp (no app or phone needed). Returns a url and steps for a human: they sign in to Meta once. Then call check_whatsapp.",
+    inputSchema: obj({ number: { type: "string", description: "Your number (E.164) or its id." } }, ["number"]),
+    run: (c, a) => connectWhatsApp(c.db, c.user.userId, String(a.number)),
+  },
+  {
+    name: "check_whatsapp",
+    description: "Ask Telnyx whether a number is live on WhatsApp, and route its incoming messages to the smshub inbox.",
+    inputSchema: obj({ number: { type: "string", description: "Your number (E.164) or its id." } }, ["number"]),
+    run: (c, a) => checkWhatsApp(c.db, c.user.userId, String(a.number)),
+  },
+  {
+    name: "disconnect_whatsapp",
+    description: "Take a number off WhatsApp. SMS on it keeps working.",
+    inputSchema: obj({ number: { type: "string", description: "Your number (E.164) or its id." } }, ["number"]),
+    run: (c, a) => disconnectWhatsApp(c.db, c.user.userId, String(a.number)),
+  },
+  {
+    name: "whatsapp_templates",
+    description: "Meta-approved WhatsApp templates on your own Telnyx account: what send_message can send outside the 24-hour window.",
+    inputSchema: obj({ number: { type: "string", description: "Your number (E.164) or its id." } }, ["number"]),
+    run: async (c, a) => ({ templates: await listTemplates(c.db, c.user.userId, String(a.number)) }),
   },
   {
     name: "list_blocked",
@@ -372,11 +412,11 @@ const ALL_TOOLS: Tool[] = [...TOOLS, ...LINE_TOOLS];
 const READ_ONLY = new Set([
   "account_overview", "list_numbers", "list_conversations", "get_conversation", "list_blocked", "list_groups", "get_group",
   "credit_balance", "list_invites", "order_status", "list_orders", "get_messages", "wait_for_code", "list_alerts",
-  "list_webhooks", "webhook_deliveries", "list_lines",
+  "list_webhooks", "webhook_deliveries", "list_lines", "list_whatsapp", "whatsapp_templates",
 ]);
-const DESTRUCTIVE = new Set(["delete_webhook", "remove_line_contact", "rotate_webhook_secret", "unblock_number", "voice_menu", "share_line_contacts"]);
+const DESTRUCTIVE = new Set(["disconnect_whatsapp", "delete_webhook", "remove_line_contact", "rotate_webhook_secret", "unblock_number", "voice_menu", "share_line_contacts"]);
 /** Reaches people or systems outside the account: texts, calls to webhooks, purchases. */
-const OPEN_WORLD = new Set(["send_message", "send_to_group", "send_alert", "test_webhook", "rent_number", "renew_number", "create_webhook", "update_webhook"]);
+const OPEN_WORLD = new Set(["connect_whatsapp", "check_whatsapp", "disconnect_whatsapp", "send_message", "send_to_group", "send_alert", "test_webhook", "rent_number", "renew_number", "create_webhook", "update_webhook"]);
 
 const SMALL = new Set(["a", "an", "and", "for", "of", "on", "to"]);
 export const toolTitle = (name: string) =>
@@ -451,7 +491,7 @@ export async function handleRpc(ctx: Ctx, msg: RpcRequest): Promise<unknown | nu
           structuredContent: Array.isArray(result) ? { items: result } : result,
         });
       } catch (e) {
-        const known = e instanceof OrderError || e instanceof LineToolError || e instanceof AlertError || e instanceof SendError || e instanceof WebhookError;
+        const known = e instanceof OrderError || e instanceof LineToolError || e instanceof AlertError || e instanceof SendError || e instanceof WebhookError || e instanceof WhatsAppError || e instanceof VaultLockedError;
         const message = known ? (e as Error).message : "Tool failed";
         if (!known) console.error("mcp tool error:", { tool: name.replace(/[^\w-]/g, "").slice(0, 64) }, e);
         return ok(msg.id, { content: [{ type: "text", text: message }], isError: true });

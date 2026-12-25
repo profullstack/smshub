@@ -137,6 +137,7 @@ export async function POST(request: Request) {
           .eq("user_id", user.id)
           .eq("contact_id", contact!.id)
           .eq("phone_number_id", phoneNumberId)
+          .eq("channel", "sms")
           .single();
 
         if (!conversation) {
@@ -146,6 +147,7 @@ export async function POST(request: Request) {
               user_id: user.id,
               contact_id: contact!.id,
               phone_number_id: phoneNumberId,
+              channel: "sms",
               last_message_at: new Date().toISOString(),
             })
             .select()

@@ -23,7 +23,7 @@ export interface OutboundRow {
 export async function emitOutbound(
   userId: string,
   row: OutboundRow | null | undefined,
-  ctx: { number: string; phone_number_id: string; to: string; error?: string | null }
+  ctx: { number: string; phone_number_id: string; to: string; channel?: "sms" | "whatsapp"; error?: string | null }
 ): Promise<void> {
   const failed = row ? row.status === "failed" : Boolean(ctx.error);
   await emitEvent(
@@ -32,6 +32,7 @@ export async function emitOutbound(
     {
       message_id: row?.id ?? null,
       conversation_id: row?.conversation_id ?? null,
+      channel: ctx.channel ?? "sms",
       phone_number_id: ctx.phone_number_id,
       number: ctx.number,
       to: ctx.to,
@@ -54,6 +55,7 @@ interface StatusRow {
   conversation_id: string;
   conversations: {
     user_id: string;
+    channel?: string | null;
     phone_number_id: string;
     phone_numbers: { number: string } | null;
     contacts: { phone: string } | null;
@@ -78,7 +80,7 @@ export async function emitDeliveryStatus(
     const { data } = await db
       .from("messages")
       .select(
-        "id, body, status, error_code, error_detail, conversation_id, conversations(user_id, phone_number_id, phone_numbers(number), contacts(phone))"
+        "id, body, status, error_code, error_detail, conversation_id, conversations(user_id, channel, phone_number_id, phone_numbers(number), contacts(phone))"
       )
       .eq("provider_message_id", providerMessageId)
       .eq("provider", provider)
@@ -93,6 +95,7 @@ export async function emitDeliveryStatus(
         {
           message_id: m.id,
           conversation_id: m.conversation_id,
+          channel: c.channel ?? "sms",
           phone_number_id: c.phone_number_id,
           number: c.phone_numbers?.number ?? null,
           to: c.contacts?.phone ?? null,

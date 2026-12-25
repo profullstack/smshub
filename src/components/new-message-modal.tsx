@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { WhatsAppTemplateForm } from "./whatsapp";
+import type { WhatsAppLine } from "@/lib/whatsapp/service";
 import { useToast } from "@/contexts/toast-context";
 
 interface PhoneNumber {
@@ -35,6 +37,10 @@ export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId, init
   const [messageBody, setMessageBody] = useState("");
   const [contacts, setContacts] = useState<NamedContact[]>([]);
   const [sending, setSending] = useState(false);
+  // Your own numbers that are on WhatsApp: a new chat there starts with a template.
+  const [waIds, setWaIds] = useState<string[]>([]);
+  const [channel, setChannel] = useState<"sms" | "whatsapp">("sms");
+  const onWhatsApp = channel === "whatsapp" && waIds.includes(selectedNumberId);
   const recipientRef = useRef<HTMLInputElement>(null);
   const supabase = createClient();
   const { addToast } = useToast();
@@ -72,6 +78,10 @@ export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId, init
     };
 
     loadNumbers();
+    fetch("/api/v1/whatsapp")
+      .then((r) => (r.ok ? r.json() : { lines: [] }))
+      .then((d: { lines?: WhatsAppLine[] }) => setWaIds((d.lines ?? []).filter((l) => l.status === "connected" && !l.rented).map((l) => l.phone_number_id)))
+      .catch(() => setWaIds([]));
     fetch("/api/contacts")
       .then((r) => (r.ok ? r.json() : { contacts: [] }))
       .then((d: { contacts?: NamedContact[] }) => setContacts((d.contacts ?? []).filter((c) => c.name)))
@@ -81,6 +91,8 @@ export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId, init
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Enter in "To" must not send a text while composing for WhatsApp.
+    if (onWhatsApp) return;
     if (!recipientPhone.trim() || !messageBody.trim() || !selectedNumberId) return;
 
     setSending(true);
@@ -145,6 +157,22 @@ export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId, init
             </select>
           </div>
 
+          {waIds.includes(selectedNumberId) && (
+            <div className="flex gap-2" role="group" aria-label="Send as">
+              {(["sms", "whatsapp"] as const).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={channel === c}
+                  onClick={() => setChannel(c)}
+                  className={`rounded-full px-3 py-1 text-sm font-medium ${channel === c ? "bg-blue-600 text-white" : "bg-gray-800 text-gray-400 hover:text-gray-200"}`}
+                >
+                  {c === "sms" ? "Text" : "WhatsApp"}
+                </button>
+              ))}
+            </div>
+          )}
+
           {contacts.length > 0 && (
             <div>
               <label htmlFor="compose-contact" className="block text-sm font-medium text-gray-300 mb-1">Contact</label>
@@ -180,6 +208,19 @@ export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId, init
             />
           </div>
 
+          {onWhatsApp ? (
+            <WhatsAppTemplateForm
+              numberId={selectedNumberId}
+              to={recipientPhone}
+              onSent={() => {
+                addToast("WhatsApp message sent!", "success");
+                setRecipientPhone("");
+                onSent();
+                onClose();
+              }}
+            />
+          ) : (
+          <>
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-1">Message</label>
             <textarea
@@ -208,6 +249,8 @@ export function NewMessageModal({ isOpen, onClose, onSent, defaultNumberId, init
               {sending ? "Sending..." : "Send"}
             </button>
           </div>
+          </>
+          )}
         </form>
       </div>
     </div>

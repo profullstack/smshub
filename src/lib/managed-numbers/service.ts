@@ -39,6 +39,7 @@ import {
   type ManagedMode,
   type TelnyxConfig,
 } from "@/lib/telnyx/numbers";
+import { clearWhatsAppBeforeRelease } from "@/lib/whatsapp/service";
 import { getPlanUsage, orderAmountUsd } from "@/lib/plans";
 import { MANAGED_API_KEY } from "@/lib/providers";
 import type { Credits } from "@profullstack/redeem-credits";
@@ -600,6 +601,7 @@ export async function sweep(deps: Deps): Promise<SweepReport> {
   for (const n of due ?? []) {
     try {
       // Only numbers we bought have an id; test-pool numbers are lent, never given back.
+      if (tcfg) await clearWhatsAppBeforeRelease(db, n.id, n.number, tcfg.apiKey);
       if (n.telnyx_number_id && tcfg && managedMode(env) === "live") {
         await releaseNumber(tcfg, n.telnyx_number_id, deps.fetchImpl);
       }

@@ -1,5 +1,7 @@
 "use client";
 
+import { MessageMedia } from "@/components/message-media";
+import { WhatsAppBadge, windowIsOpen, WindowClosed } from "@/components/whatsapp";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useInbox, type Conversation, type Message } from "@/hooks/use-inbox";
@@ -86,12 +88,7 @@ function Bubble({ msg }: { msg: Message }) {
         }`}
       >
         {msg.media_url && (
-          <img
-            src={msg.media_url}
-            alt="Picture message"
-            className="mb-2 max-w-full cursor-pointer rounded-lg"
-            onClick={() => window.open(msg.media_url!, "_blank")}
-          />
+          <MessageMedia url={msg.media_url} type={msg.media_type} className="mb-2" />
         )}
         {msg.routed_from && <p className="mb-1 font-mono text-[11px] text-gray-400">From {msg.routed_from}</p>}
         <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">
@@ -330,7 +327,8 @@ export function StationInbox({
                         </span>
                       </span>
                       <span className="mt-0.5 flex items-center justify-between gap-2">
-                        <span className="truncate font-mono text-xs text-gray-500">
+                        {convo.channel === "whatsapp" && <WhatsAppBadge />}
+                        <span className="mr-auto truncate font-mono text-xs text-gray-500">
                           {convo.contacts?.name ? `${convo.contacts.phone} · ` : ""}
                           {convo.phone_numbers?.friendly_name || convo.phone_numbers?.number}
                         </span>
@@ -447,6 +445,14 @@ export function StationInbox({
               <div ref={endRef} />
             </div>
 
+            {selectedConvo.channel === "whatsapp" && messages.some((m) => m.conversation_id === selectedConvo.id) && !windowIsOpen(messages) ? (
+              <WindowClosed
+                rented={Boolean(selectedConvo.phone_numbers?.managed)}
+                numberId={selectedConvo.phone_number_id}
+                to={selectedConvo.contacts?.phone ?? ""}
+                onSent={inbox.reloadMessages}
+              />
+            ) : (
             <form
               onSubmit={inbox.handleSend}
               className="pb-safe border-t border-gray-800 bg-gray-950 px-3 pt-2 md:px-6 md:pb-3"
@@ -497,6 +503,7 @@ export function StationInbox({
                 </button>
               </div>
             </form>
+            )}
           </>
         ) : (
           <div className="flex flex-col items-center gap-4 text-center">

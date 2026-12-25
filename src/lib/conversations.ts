@@ -54,7 +54,7 @@ export async function conversationMessages(db: SupabaseClient, userId: string, i
   if (!convo) return null;
   const { data, error } = await db
     .from("messages")
-    .select("id, direction, body, status, media_url, error_detail, created_at")
+    .select("id, direction, body, status, media_url, media_type, error_detail, created_at")
     .eq("conversation_id", id)
     .order("created_at", { ascending: false })
     .limit(Math.min(200, Math.max(1, limit)));

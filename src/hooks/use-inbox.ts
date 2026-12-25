@@ -21,6 +21,7 @@ export interface Conversation {
   last_message_at: string;
   last_read_at: string | null;
   archived: boolean;
+  channel?: "sms" | "whatsapp";
   contacts: {
     id: string;
     phone: string;
@@ -32,6 +33,7 @@ export interface Conversation {
     id: string;
     number: string;
     friendly_name: string | null;
+    managed?: boolean;
   } | null;
   unread_count?: number;
 }
@@ -44,6 +46,7 @@ export interface Message {
   status: string;
   retry_count?: number;
   media_url?: string | null;
+  media_type?: string | null;
   error_code?: string | null;
   error_detail?: string | null;
   kind?: "sms" | "call";
@@ -128,6 +131,13 @@ export function useInbox(initialConversations: Conversation[], numbers: LineNumb
     });
   }, [selectedConvo]);
 
+  const reloadMessages = async () => {
+    if (!selectedConvo) return;
+    const res = await fetch(`/api/messages?conversation_id=${selectedConvo.id}`);
+    const data = await res.json();
+    if (data.messages) setMessages(data.messages);
+  };
+
   // Live updates from /api/stream (server-sent events). A text from a sender
   // we have no conversation with yet (the usual one-time-code case) reloads the
   // conversation list so it appears without a refresh.
@@ -188,6 +198,7 @@ export function useInbox(initialConversations: Conversation[], numbers: LineNumb
           to: selectedConvo.contacts?.phone,
           phoneNumberId: selectedConvo.phone_number_id,
           message: newMessage,
+          ...(selectedConvo.channel === "whatsapp" ? { channel: "whatsapp" } : {}),
         }),
       });
 
@@ -359,6 +370,7 @@ export function useInbox(initialConversations: Conversation[], numbers: LineNumb
     handleDelete,
     handleLogout,
     reloadConversations,
+    reloadMessages,
     handleContactUpdated,
   };
 }

@@ -33,7 +33,8 @@ vi.mock("@/lib/supabase/server", () => ({
   })),
 }));
 
-vi.mock("@/lib/providers", () => ({
+vi.mock("@/lib/providers", async (orig) => ({
+  ...(await orig<typeof import("@/lib/providers")>()),
   sendSMS: vi.fn(async () => ({ success: true, messageId: "SM1" })),
 }));
 

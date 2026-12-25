@@ -21,6 +21,8 @@ const RECIPIENT_STATUS: Record<string, DeliveryStatus> = {
   delivered: "delivered",
   sending_failed: "failed",
   delivery_failed: "failed",
+  // WhatsApp: the person has no WhatsApp, or blocked the business.
+  undeliverable: "failed",
 };
 
 const STATUS_EVENTS = new Set(["message.sent", "message.finalized", "message.delivered", "message.failed"]);
