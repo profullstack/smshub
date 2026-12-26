@@ -107,7 +107,7 @@ export default async function LandingPage() {
             <FeatureCard
               emoji="🤖"
               title="AI Auto-Replies"
-              desc="Let AI suggest replies based on conversation context. Powered by OpenAI, customizable per conversation."
+              desc="Let AI suggest replies based on conversation context. Runs on the c0mpute network, customizable per conversation."
             />
             <FeatureCard
               emoji="📊"
