@@ -38,6 +38,7 @@ describe("Public routes config", () => {
     expect(content).toContain('"/"');
     expect(content).toContain('"/login"');
     expect(content).toContain('"/register"');
+    expect(content).toContain('"/pricing"');
     expect(content).toContain('"/privacy"');
     expect(content).toContain('"/terms"');
     expect(content).toContain('"/install"');

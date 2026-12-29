@@ -9,7 +9,7 @@ const APP_ROUTES = ["/inbox", "/settings", "/campaigns", "/contacts", "/groups",
 
 const NAV_LINKS = [
   { href: "/#features", label: "Features" },
-  { href: "/#pricing", label: "Pricing" },
+  { href: "/pricing", label: "Pricing" },
   { href: "/#api", label: "API" },
   { href: "/agents", label: "For agents" },
   { href: "/verification-numbers", label: "Verification numbers" },
