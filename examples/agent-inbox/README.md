@@ -93,7 +93,7 @@ waiting).
 Claude Code, over Streamable HTTP:
 
 ```sh
-claude mcp add --transport http smshub https://smshub.dev/api/mcp --header "X-API-Key: smshub_..."
+claude mcp add --transport http smshub https://smshub.dev/mcp --header "X-API-Key: smshub_..."
 ```
 
 Cursor, Claude Desktop or any client that takes an `mcpServers` JSON block, over stdio:

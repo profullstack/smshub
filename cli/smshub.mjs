@@ -654,7 +654,7 @@ const commands = {
     throw new ApiError("Usage: smshub-cli vault [status|unlock [--ttl 8h]|lock]");
   },
 
-  // stdio MCP server: each JSON-RPC line goes to smshub.dev/api/mcp, replies come back as lines.
+  // stdio MCP server: each JSON-RPC line goes to smshub.dev/mcp, replies come back as lines.
   async mcp() {
     const rl = createInterface({ input: process.stdin });
     for await (const line of rl) {
@@ -667,7 +667,7 @@ const commands = {
         continue;
       }
       try {
-        const res = await fetch(`${BASE}/api/mcp`, {
+        const res = await fetch(`${BASE}/mcp`, {
           method: "POST",
           headers: { "X-API-Key": KEY, "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify(msg),

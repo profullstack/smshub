@@ -171,7 +171,7 @@ export default async function RootLayout({
         {/* data-feedback="off": the "why haven't you upgraded" survey opened over the buy form on a first visit. */}
         <script data-site="0f7a1259-e26d-4705-a07a-c38aba040251" data-feedback="off" src="https://crawlproof.com/stats.js" async></script>
         <script src="https://crawlproof.com/ad.js" async></script>
-        {/* WebMCP (@profullstack/webmcp): site_info and open_page for the AI agent in the visitor's browser. /api/mcp is Bearer-key only, so it is not bridged. */}
+        {/* WebMCP (@profullstack/webmcp): site_info and open_page for the AI agent in the visitor's browser. /mcp is Bearer-key only, so it is not bridged. */}
         <script type="module" data-webmcp="" src="https://cdn.jsdelivr.net/npm/@profullstack/webmcp@0/src/embed.js" data-pages='{"verification_numbers":"/verification-numbers","pricing":"/pricing","inbox":"/inbox","numbers":"/numbers","contacts":"/contacts","campaigns":"/campaigns","docs":"/docs","blog":"/blog"}'></script>
       </head>
       <body

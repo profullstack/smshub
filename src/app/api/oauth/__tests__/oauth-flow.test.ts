@@ -78,7 +78,7 @@ const form = (url: string, body: Record<string, string>, headers: Record<string,
   });
 const tokenReq = (body: Record<string, string>) => form("https://smshub.dev/api/oauth/token", body);
 const rpc = (body: unknown, headers: Record<string, string> = {}) =>
-  new Request("https://smshub.dev/api/mcp", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  new Request("https://smshub.dev/mcp", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 
 function pkce() {
   const verifier = randomBytes(32).toString("base64url");
@@ -104,7 +104,7 @@ async function authorize(clientId: string, challenge: string, redirect = CLAUDE)
         code_challenge: challenge,
         code_challenge_method: "S256",
         state: "xyz",
-        resource: "https://smshub.dev/api/mcp",
+        resource: "https://smshub.dev/mcp",
         approve: "true",
       },
       { origin: "https://smshub.dev" }
@@ -126,7 +126,7 @@ beforeEach(() => {
 describe("discovery", () => {
   it("serves protected-resource and authorization-server metadata", async () => {
     const r = await resourceMeta().json();
-    expect(r).toMatchObject({ resource: "https://smshub.dev/api/mcp", authorization_servers: ["https://smshub.dev"] });
+    expect(r).toMatchObject({ resource: "https://smshub.dev/mcp", authorization_servers: ["https://smshub.dev"] });
     const a = await asMeta().json();
     expect(a).toMatchObject({
       issuer: "https://smshub.dev",
@@ -143,9 +143,9 @@ describe("discovery", () => {
 
 describe("MCP route auth", () => {
   it("answers no credential with 401 + resource_metadata", async () => {
-    for (const res of [await mcp(rpc({ jsonrpc: "2.0", id: 1, method: "initialize" })), await mcpGet(new Request("https://smshub.dev/api/mcp"))]) {
+    for (const res of [await mcp(rpc({ jsonrpc: "2.0", id: 1, method: "initialize" })), await mcpGet(new Request("https://smshub.dev/mcp"))]) {
       expect(res.status).toBe(401);
-      expect(res.headers.get("www-authenticate")).toContain('Bearer resource_metadata="https://smshub.dev/.well-known/oauth-protected-resource"');
+      expect(res.headers.get("www-authenticate")).toContain('Bearer resource_metadata="https://smshub.dev/.well-known/oauth-protected-resource/mcp"');
     }
   });
 
@@ -302,5 +302,16 @@ describe("token", () => {
 
   it("rejects unknown grant types", async () => {
     expect((await (await token(tokenReq({ grant_type: "password" }))).json()).error).toBe("unsupported_grant_type");
+  });
+});
+
+describe("the old address, /api/mcp", () => {
+  it("still answers and names itself as the resource", async () => {
+    const { POST } = await import("@/app/api/mcp/route");
+    const { GET } = await import("@/app/.well-known/oauth-protected-resource/api/mcp/route");
+    const res = await POST(new Request("https://smshub.dev/api/mcp", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "x" } }) }) as never);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("www-authenticate")).toContain("https://smshub.dev/.well-known/oauth-protected-resource/api/mcp");
+    expect((await GET().json()).resource).toBe("https://smshub.dev/api/mcp");
   });
 });
