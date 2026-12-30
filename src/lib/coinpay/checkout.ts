@@ -8,6 +8,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "crypto";
+import { safeHandoffUrl } from "./handoff";
 
 /**
  * Every coin CoinPay can take a payment in, stablecoins first, cheapest to send
@@ -420,4 +421,33 @@ export function readWebhook(payload: unknown): WebhookEvent {
   const status = String(d.status ?? "").toLowerCase();
   const metadata = ((d.metadata ?? p.metadata ?? {}) as Record<string, unknown>) || {};
   return { paymentId: paymentId ? String(paymentId) : null, status, settled: SETTLED.has(status), metadata };
+}
+
+/**
+ * Skip CoinPay's method picker. The buyer already chose how to pay here, but the
+ * picker lists every coin with PayPal last, under all of them. Its `select`
+ * endpoint (public: the session id is the capability) starts that payment and
+ * answers with where to send the buyer. Cancelling there returns to the picker.
+ * Null on any failure: the caller falls back to the picker (`payUrl`).
+ */
+export async function handoffUrl(
+  payUrl: string | null | undefined,
+  method: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<string | null> {
+  try {
+    const u = new URL(String(payUrl));
+    const session = /^\/checkout\/(cs_[A-Za-z0-9]{16,64})$/.exec(u.pathname)?.[1];
+    if (!session || u.protocol !== "https:" || u.hostname !== "coinpayportal.com") return null;
+    const res = await fetchImpl(`${u.origin}/api/checkout/sessions/${session}/select`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": COINPAY_UA },
+      body: JSON.stringify({ method }),
+      signal: AbortSignal.timeout(8000),
+    });
+    const body = (await res.json().catch(() => ({}))) as { success?: boolean; redirect_url?: string };
+    return res.ok && body.success ? safeHandoffUrl(body.redirect_url) : null;
+  } catch {
+    return null;
+  }
 }

@@ -12,6 +12,7 @@ const PUBLIC_ROUTES = [
   "/phonenumbers",
   "/verification-numbers",
   "/pricing",
+  "/order",
   "/agents",
   "/offline",
   "/install",

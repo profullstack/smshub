@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { resolveUser } from "@/lib/request-user";
 import { OrderError, reopenOrder } from "@/lib/managed-numbers/service";
 import { getBrandSiteUrl } from "@/lib/brand-server";
+import { handoffUrl } from "@/lib/coinpay/checkout";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 /** Finish an expired order: { chain? } -> a fresh checkout for the same number and months. */
@@ -24,7 +25,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         siteUrl: await getBrandSiteUrl(request),
       }
     );
-    return NextResponse.json({ order }, { status: 201 });
+    // Browsers skip CoinPay's method picker; the CLI, API and MCP keep pay_url.
+    const go_url =
+      who.user.via === "session" && order.status === "pending" ? await handoffUrl(order.pay_url, order.chain) : null;
+    return NextResponse.json({ order, ...(go_url ? { go_url } : {}) }, { status: 201 });
   } catch (e) {
     if (e instanceof OrderError) return NextResponse.json({ error: e.message }, { status: e.status });
     console.error("reopen number order error:", e);

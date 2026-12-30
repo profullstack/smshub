@@ -4,6 +4,7 @@ import { resolveUser } from "@/lib/request-user";
 import { listOrders } from "@/lib/managed-numbers/api";
 import { createOrder, OrderError } from "@/lib/managed-numbers/service";
 import { getBrandSiteUrl } from "@/lib/brand-server";
+import { handoffUrl } from "@/lib/coinpay/checkout";
 import { sourceFromRequest } from "@/lib/attribution";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -38,7 +39,10 @@ export async function POST(request: Request) {
         source: sourceFromRequest(request),
       }
     );
-    return NextResponse.json({ order }, { status: 201 });
+    // Browsers skip CoinPay's method picker; the CLI, API and MCP keep pay_url.
+    const go_url =
+      who.user.via === "session" && order.status === "pending" ? await handoffUrl(order.pay_url, order.chain) : null;
+    return NextResponse.json({ order, ...(go_url ? { go_url } : {}) }, { status: 201 });
   } catch (e) {
     if (e instanceof OrderError) return NextResponse.json({ error: e.message }, { status: e.status });
     console.error("create number order error:", e);

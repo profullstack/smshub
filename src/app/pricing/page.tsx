@@ -33,10 +33,10 @@ export default function PricingPage() {
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
           <Link
-            href="/numbers"
+            href="/#buy"
             className="px-8 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-semibold text-lg transition-colors"
           >
-            Rent a number · ${price}/mo
+            Get a number, ${price}
           </Link>
           <Link
             href="/login?next=/numbers"
@@ -75,18 +75,16 @@ export default function PricingPage() {
       <section className="space-y-3 text-gray-300 max-w-3xl mx-auto">
         <h2 className="text-2xl font-semibold text-white">How paying works</h2>
         <ol className="list-decimal pl-6 space-y-2">
-          <li>Create a free account with your email and confirm it.</li>
-          <li>On the Numbers page pick an area code (or take any) and a term, then press Pay.</li>
+          <li>Type your email, and pick a term and an area code (or take any). No signup form.</li>
           <li>
-            Pay on CoinPay&apos;s checkout page with USDC, USDT, BTC, ETH, SOL or POL
-            {paypal ? ", or with PayPal" : ""}. For crypto, send the exact amount shown, on the network you picked,
-            within {CHECKOUT_WINDOW_MINUTES} minutes.
+            Pay with {paypal ? "PayPal, or with " : ""}USDC, USDT, BTC, ETH, SOL and other coins. For crypto, send the
+            exact amount shown, on the network you picked, within {CHECKOUT_WINDOW_MINUTES} minutes.
           </li>
-          <li>Your number is set up as soon as the payment confirms, and its texts arrive in your inbox.</li>
+          <li>Your number appears on screen as soon as the payment confirms, and we email it to you.</li>
         </ol>
         <p>
-          If the checkout page closes first, start a new checkout from the Numbers page; coins you already sent are
-          still credited.
+          If the checkout closes first, start a new one from your order page; coins you already sent are still
+          credited.
         </p>
       </section>
 
@@ -115,10 +113,10 @@ export default function PricingPage() {
 
       <div className="text-center">
         <Link
-          href="/numbers"
+          href="/#buy"
           className="inline-block px-8 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-semibold text-lg transition-colors"
         >
-          Rent a number · ${price}/mo
+          Get a number, ${price}
         </Link>
       </div>
     </div>
