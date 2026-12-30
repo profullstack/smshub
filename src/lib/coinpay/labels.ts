@@ -1,0 +1,22 @@
+/** Client-safe names for the payment methods stored in number_orders.chain. */
+export const CHAIN_LABELS: Record<string, string> = {
+  CREDIT: "Store credit",
+  PAYPAL: "PayPal",
+  USDC_POL: "USDC (Polygon)",
+  USDC_SOL: "USDC (Solana)",
+  USDT_POL: "USDT (Polygon)",
+  USDT_SOL: "USDT (Solana)",
+  USDC_ETH: "USDC (Ethereum)",
+  USDT_ETH: "USDT (Ethereum)",
+  POL: "POL",
+  SOL: "SOL",
+  ETH: "ETH",
+  BTC: "BTC",
+  USDC_BASE: "USDC (Base)",
+  USDT_TRON: "USDT (TRON)",
+  BCH: "Bitcoin Cash (BCH)",
+  DOGE: "Dogecoin (DOGE)",
+  XRP: "XRP",
+  ADA: "Cardano (ADA)",
+  BNB: "BNB (BNB Smart Chain)",
+};

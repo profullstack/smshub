@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { priceUsdPerMonth } from "@/lib/plans";
+import { paypalEnabled } from "@/lib/coinpay/checkout";
 import { CHECKOUT_WINDOW_MINUTES } from "@/lib/coinpay/window";
 import { SisterSimLink } from "@/components/sister-sim-link";
 
@@ -10,13 +11,14 @@ export function generateMetadata(): Metadata {
   const price = priceUsdPerMonth();
   return {
     title: "Phone number for SMS verification codes | SMSHub",
-    description: `Rent your own US phone number for $${price}/month and receive SMS verification codes (OTP) in your inbox, by API, CLI or MCP. Pay with crypto through CoinPay.`,
+    description: `Rent your own US phone number for $${price}/month and receive SMS verification codes (OTP) in your inbox, by API, CLI or MCP. No signup form.`,
     alternates: { canonical: "/verification-numbers" },
   };
 }
 
 export default function VerificationNumbersPage() {
   const price = priceUsdPerMonth();
+  const payWith = paypalEnabled() ? "PayPal or crypto" : "crypto";
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-16 space-y-12">
@@ -26,14 +28,14 @@ export default function VerificationNumbersPage() {
         </h1>
         <p className="text-lg text-gray-400">
           Rent your own US number for ${price} a month. Texts and one-time codes arrive in your SMSHub inbox
-          within seconds, with the code pulled out and ready to copy. Pay with crypto through CoinPay.
+          within seconds, with the code pulled out and ready to copy. Pay with {payWith}, no signup form.
         </p>
         <div className="flex flex-col sm:flex-row gap-4 justify-center">
           <Link
-            href="/numbers"
+            href="/#buy"
             className="px-8 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-semibold text-lg transition-colors"
           >
-            Rent a number · ${price}/mo
+            Get a number, ${price}
           </Link>
           <Link
             href="/login?next=/numbers"
@@ -46,10 +48,9 @@ export default function VerificationNumbersPage() {
 
       <Section title="How it works">
         <ol className="list-decimal pl-6 space-y-2">
-          <li>Create a free SMSHub account with your email and confirm it.</li>
           <li>
-            Pick an area code (or take any), choose 1, 3, 6 or 12 months, and pay ${price}/month in USDC, USDT,
-            BTC, ETH, SOL or POL through CoinPay.
+            Type your email, pick an area code (or take any), choose 1, 3, 6 or 12 months, and pay ${price} a month
+            with {payWith}.
           </li>
           <li>Your number is set up as soon as the payment confirms. Use it wherever a site asks for a phone number.</li>
           <li>The text with your code shows up in your inbox and on the Numbers page. Renew any time before it expires.</li>
@@ -76,7 +77,7 @@ export default function VerificationNumbersPage() {
             site will accept the number or send to it. <SisterSimLink lead="For those sites:" />
           </li>
           <li>
-            You pay in crypto on CoinPay&apos;s page: send the exact amount shown, on the network you picked, within{" "}
+            Paying with crypto? Send the exact amount shown, on the network you picked, within{" "}
             {CHECKOUT_WINDOW_MINUTES} minutes. Have the coins in a wallet before you press Pay. If the page closes first,
             start a new checkout; coins you already sent are still credited.
           </li>
@@ -101,10 +102,10 @@ export default function VerificationNumbersPage() {
 
       <div className="text-center">
         <Link
-          href="/numbers"
+          href="/#buy"
           className="inline-block px-8 py-3 bg-green-600 hover:bg-green-700 rounded-lg font-semibold text-lg transition-colors"
         >
-          Rent a number · ${price}/mo
+          Get a number, ${price}
         </Link>
       </div>
     </div>

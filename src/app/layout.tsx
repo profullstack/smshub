@@ -25,9 +25,9 @@ const price = priceUsdPerMonth();
 
 const smshubMetadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "SMSHub: rent a US number for SMS verification codes",
+  title: "Your own US phone number for texts and codes, $" + price + " | SMSHub",
   description:
-    `Rent a real US phone number for $${price}/month and receive SMS and one-time verification codes in your inbox, by API, CLI or MCP. Pay with crypto, or bring your own Twilio or Telnyx number for free.`,
+    `Get a private US phone number for $${price} a month and read SMS verification codes online. No SIM, no app, no signup form, no auto-renewal. API, CLI and MCP for developers.`,
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -59,9 +59,9 @@ const smshubMetadata: Metadata = {
     "msapplication-TileImage": "/icons/apple-touch-icon-144x144.png",
   },
   openGraph: {
-    title: "SMSHub: rent a US number for SMS verification codes",
+    title: "Your own US phone number for texts and codes, $" + price + " | SMSHub",
     description:
-      `Rent a real US phone number for $${price}/month and receive SMS verification codes in your inbox, by API, CLI or MCP. Pay with crypto.`,
+      `Get a private US phone number for $${price} a month and read SMS verification codes online. No SIM, no app, no signup form, no auto-renewal.`,
     url: siteUrl,
     siteName: "SMSHub",
     type: "website",
@@ -76,9 +76,9 @@ const smshubMetadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "SMSHub: rent a US number for SMS verification codes",
+    title: "Your own US phone number for texts and codes, $" + price + " | SMSHub",
     description:
-      `Rent a real US phone number for $${price}/month and receive SMS verification codes in your inbox, by API, CLI or MCP. Pay with crypto.`,
+      `Get a private US phone number for $${price} a month and read SMS verification codes online. No SIM, no app, no signup form, no auto-renewal.`,
     images: ["/icons/icon-512x512.png"],
   },
   // No canonical here: a layout-level one is inherited by every page, the
@@ -168,7 +168,8 @@ export default async function RootLayout({
   return (
     <html lang="en" className="dark" data-brand={brand.id}>
       <head>
-        <script data-site="0f7a1259-e26d-4705-a07a-c38aba040251" src="https://crawlproof.com/stats.js" async></script>
+        {/* data-feedback="off": the "why haven't you upgraded" survey opened over the buy form on a first visit. */}
+        <script data-site="0f7a1259-e26d-4705-a07a-c38aba040251" data-feedback="off" src="https://crawlproof.com/stats.js" async></script>
         <script src="https://crawlproof.com/ad.js" async></script>
         {/* WebMCP (@profullstack/webmcp): site_info and open_page for the AI agent in the visitor's browser. /api/mcp is Bearer-key only, so it is not bridged. */}
         <script type="module" data-webmcp="" src="https://cdn.jsdelivr.net/npm/@profullstack/webmcp@0/src/embed.js" data-pages='{"verification_numbers":"/verification-numbers","pricing":"/pricing","inbox":"/inbox","numbers":"/numbers","contacts":"/contacts","campaigns":"/campaigns","docs":"/docs","blog":"/blog"}'></script>

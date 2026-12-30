@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { LineNameEditor } from "@/components/line-name-editor";
 import { CHECKOUT_WINDOW_MINUTES, checkoutWindowOpen } from "@/lib/coinpay/window";
+import { CHAIN_LABELS } from "@/lib/coinpay/labels";
+import { goPay } from "@/components/buy-number";
 import { safePayUrl, unfinishedOrder } from "@/lib/managed-numbers/recovery";
 
 interface NumberRow {
@@ -46,28 +48,6 @@ interface Text {
   otp: string | null;
   received_at: string;
 }
-
-const CHAIN_LABELS: Record<string, string> = {
-  CREDIT: "Store credit",
-  PAYPAL: "PayPal",
-  USDC_POL: "USDC (Polygon)",
-  USDC_SOL: "USDC (Solana)",
-  USDT_POL: "USDT (Polygon)",
-  USDT_SOL: "USDT (Solana)",
-  USDC_ETH: "USDC (Ethereum)",
-  USDT_ETH: "USDT (Ethereum)",
-  POL: "POL",
-  SOL: "SOL",
-  ETH: "ETH",
-  BTC: "BTC",
-  USDC_BASE: "USDC (Base)",
-  USDT_TRON: "USDT (TRON)",
-  BCH: "Bitcoin Cash (BCH)",
-  DOGE: "Dogecoin (DOGE)",
-  XRP: "XRP",
-  ADA: "Cardano (ADA)",
-  BNB: "BNB (BNB Smart Chain)",
-};
 
 const STATUS_TEXT: Record<OrderRow["status"], string> = {
   pending: "Waiting for payment",
@@ -130,7 +110,8 @@ export default function NumbersPage() {
     }
     const d = (await res.json()) as Overview;
     setData(d);
-    setChain((c) => c || d.pricing.default_chain);
+    // PayPal first: most people who picked the default coin had no crypto and never paid.
+    setChain((c) => c || (d.pricing.paypal ? "PAYPAL" : d.pricing.default_chain));
   }, []);
 
   useEffect(() => {
@@ -176,9 +157,7 @@ export default function NumbersPage() {
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error || "Checkout failed");
-      const pay = safePayUrl(j.order?.pay_url);
-      if (pay) window.location.href = pay;
-      else await load();
+      if (!goPay(j.go_url ?? j.order?.pay_url)) await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Checkout failed");
     } finally {

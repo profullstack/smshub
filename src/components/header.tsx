@@ -8,9 +8,8 @@ import { Logo } from "@/components/logo";
 const APP_ROUTES = ["/inbox", "/settings", "/campaigns", "/contacts", "/groups", "/analytics", "/org"];
 
 const NAV_LINKS = [
-  { href: "/#features", label: "Features" },
   { href: "/pricing", label: "Pricing" },
-  { href: "/#api", label: "API" },
+  { href: "/docs/api", label: "API" },
   { href: "/agents", label: "For agents" },
   { href: "/verification-numbers", label: "Verification numbers" },
   { href: "/blog", label: "Guides" },
@@ -44,10 +43,17 @@ export function Header() {
             Sign in
           </Link>
           <Link
-            href="/numbers"
+            href="/#buy"
             className="text-sm px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg font-medium transition-colors hidden sm:inline-block"
           >
-            Rent a number
+            Get a number
+          </Link>
+
+          <Link
+            href="/#buy"
+            className="sm:hidden text-sm px-3 py-2 bg-green-600 hover:bg-green-700 rounded-lg font-medium transition-colors"
+          >
+            Get a number
           </Link>
 
           {/* Mobile hamburger */}
@@ -89,11 +95,11 @@ export function Header() {
             Sign in
           </Link>
           <Link
-            href="/numbers"
+            href="/#buy"
             className="block text-sm text-center px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg font-medium transition-colors"
             onClick={() => setMobileMenuOpen(false)}
           >
-            Rent a number
+            Get a number
           </Link>
         </nav>
       )}

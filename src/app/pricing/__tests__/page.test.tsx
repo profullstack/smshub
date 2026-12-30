@@ -21,9 +21,9 @@ describe("/pricing", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Pricing" })).toBeTruthy();
     expect(screen.getByText("$5 a month")).toBeTruthy();
 
-    const buy = screen.getAllByRole("link", { name: /Rent a number · \$5\/mo/ });
+    const buy = screen.getAllByRole("link", { name: /Get a number, \$5/ });
     expect(buy.length).toBeGreaterThanOrEqual(2);
-    for (const a of buy) expect(a.getAttribute("href")).toBe("/numbers");
+    for (const a of buy) expect(a.getAttribute("href")).toBe("/#buy");
   });
 
   it("lists what each term costs, from the same price the checkout charges", () => {
@@ -43,6 +43,6 @@ describe("/pricing", () => {
 
     process.env.SMSHUB_PAYPAL_ENABLED = "1";
     const on = render(<PricingPage />);
-    expect(on.container.textContent).toMatch(/or with PayPal/);
+    expect(on.container.textContent).toMatch(/Pay with PayPal/);
   });
 });

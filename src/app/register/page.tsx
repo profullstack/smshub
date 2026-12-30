@@ -129,7 +129,7 @@ export default function RegisterPage() {
           )}
           {renting && (
             <p className="text-sm text-gray-500 mt-2">
-              Next you pick an area code and pay with crypto. Your number is ready once the payment confirms.
+              You do not need an account to buy a number: <Link href="/#buy" className="underline">pay with just your email</Link>.
             </p>
           )}
         </div>

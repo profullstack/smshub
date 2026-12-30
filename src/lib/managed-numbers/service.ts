@@ -47,6 +47,7 @@ import { centsToUsd, CREDIT_UNIT, getCredits } from "@/lib/rewards";
 import { emitEvent } from "@/lib/webhooks/hub";
 import { getMailer, type MailSender } from "@/lib/email/mailer";
 import { expiryReminderEmail } from "./expiry-email";
+import { numberReadyEmail, signInLink } from "./ready-email";
 import type { Source } from "@/lib/attribution";
 
 /**
@@ -158,6 +159,9 @@ export async function createOrder(
     siteUrl: string;
     /** First-touch attribution (lib/attribution): the smshub_src cookie or an X-Source header. */
     source?: Source | null;
+    /** Where CoinPay sends the buyer after paying; default is /numbers, which needs a session. */
+    returnUrl?: (orderId: string) => string;
+    cancelUrl?: (orderId: string) => string;
   }
 ): Promise<NumberOrder> {
   const env = deps.env ?? process.env;
@@ -230,8 +234,8 @@ export async function createOrder(
   try {
     const description = `smshub.dev: ${numberLabel}, ${months} month${months > 1 ? "s" : ""}`;
     const metadata = paymentMetadata({ orderId: order.id, userId: input.userId, kind, email: input.email });
-    const backUrl = `${input.siteUrl}/numbers?order=${order.id}`;
-    const cancelUrl = `${input.siteUrl}/numbers`;
+    const backUrl = input.returnUrl?.(order.id) ?? `${input.siteUrl}/numbers?order=${order.id}`;
+    const cancelUrl = input.cancelUrl?.(order.id) ?? `${input.siteUrl}/numbers`;
     const session = await createCheckoutSession(
       cp,
       {
@@ -547,9 +551,25 @@ export async function provision(
       { phone_number_id: pn.id, number, order_id: order.id, months: order.months, expires_at: expiresAt },
       `number:${pn.id}`
     );
+    await sendNumberReady(deps, order, number, expiresAt);
     return { status: "active", number };
   } catch (e) {
     return await fail(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Email the buyer their number and a way in. The rental is already live, so this never throws. */
+async function sendNumberReady(deps: Deps, order: NumberOrder, number: string, expiresAt: string): Promise<void> {
+  try {
+    const mailer = deps.mailer === undefined ? getMailer(deps.env ?? process.env) : deps.mailer;
+    if (!mailer) return;
+    const to = await (deps.ownerEmail ?? ((uid: string) => defaultOwnerEmail(deps.db, uid)))(order.user_id);
+    if (!to) return;
+    const link = await signInLink(deps.db, to);
+    const r = await mailer({ to, ...numberReadyEmail({ number, expiresAt, amountUsd: Number(order.amount_usd), link }) });
+    if (!r.sent) console.error(`[managed-numbers] ready email failed for order ${order.id}: ${r.error ?? "unknown"}`);
+  } catch (e) {
+    console.error(`[managed-numbers] ready email failed for order ${order.id}: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 
@@ -734,7 +754,15 @@ export async function sendExpiryReminder(
  */
 export async function reopenOrder(
   deps: Deps,
-  input: { userId: string; email: string | null | undefined; orderId: string; chain?: unknown; siteUrl: string }
+  input: {
+    userId: string;
+    email: string | null | undefined;
+    orderId: string;
+    chain?: unknown;
+    siteUrl: string;
+    returnUrl?: (orderId: string) => string;
+    cancelUrl?: (orderId: string) => string;
+  }
 ): Promise<NumberOrder> {
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
@@ -777,5 +805,8 @@ export async function reopenOrder(
     // an explicit PAYPAL from the caller still gets createOrder's clear error.
     chain: input.chain ?? (o.chain === PAYPAL_METHOD && !paypalEnabled(deps.env ?? process.env) ? undefined : o.chain),
     siteUrl: input.siteUrl,
+    source: o.source,
+    returnUrl: input.returnUrl,
+    cancelUrl: input.cancelUrl,
   });
 }

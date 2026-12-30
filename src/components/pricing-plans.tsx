@@ -28,11 +28,11 @@ export function PricingPlans({ price }: { price: number }) {
         features={[
           "A US number for SMS and verification codes",
           "Codes in your inbox, API, CLI and MCP",
-          "Pay with crypto through CoinPay, 1 to 12 months",
+          "Pay once for 1 to 12 months, no auto-renewal",
           `Unlocks Pro: ${PLANS.pro.byoNumbers} numbers, ${PLANS.pro.apiKeys} API keys, AI replies`,
         ]}
-        cta="Rent a number"
-        href="/numbers"
+        cta="Get a number"
+        href="/#buy"
         featured
       />
     </div>
