@@ -21,6 +21,7 @@ const PUBLIC_ROUTES = [
   "/sms",
   "/docs",
   "/api",
+  "/mcp",
   "/manifest.json",
   "/robots.txt",
   "/sitemap.xml",

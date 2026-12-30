@@ -47,7 +47,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://smshub.dev/api/mcp",
+      "url": "https://smshub.dev/mcp",
       "headers": [
         {
           "name": "X-API-Key",

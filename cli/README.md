@@ -53,7 +53,7 @@ Installed, the command is `smshub-cli` (`npm i -g @profullstack/smshub` works to
 | `webhook test\|secret\|rotate\|on\|off\|rm <id>` | send a test event, show or replace the secret, switch on/off, remove |
 | `webhook events <id> <pattern>...` / `webhook log [<id>]` / `webhook retry <delivery-id>` | change its events, see recent deliveries, send one again |
 | `tui` | full-screen live view |
-| `mcp` | MCP server on stdio, proxied to `https://smshub.dev/api/mcp` |
+| `mcp` | MCP server on stdio, proxied to `https://smshub.dev/mcp` |
 
 `<number>` is a number id or the number itself. Every command takes `--json`.
 `SMSHUB_API_KEY` and `SMSHUB_URL` override the saved config.
@@ -74,7 +74,7 @@ https://smshub.dev/settings.
 
 ## MCP
 
-Remote (streamable HTTP): `https://smshub.dev/api/mcp` with header `X-API-Key: smshub_...`.
+Remote (streamable HTTP): `https://smshub.dev/mcp` with header `X-API-Key: smshub_...`.
 
 Local (stdio), e.g. for Claude Code:
 

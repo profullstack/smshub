@@ -285,7 +285,7 @@ export const ENDPOINTS: Endpoint[] = [
   },
 ];
 
-export const MCP_URL = "/api/mcp";
+export const MCP_URL = "/mcp";
 
 /** How a webhook delivery looks and how to check it, for the docs page and llms.txt. */
 export const WEBHOOK_GUIDE = [

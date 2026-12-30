@@ -93,7 +93,7 @@ export default function AlertsDocsPage() {
   -d '{"message":"nightly backup failed","severity":"warning"}'
 
 smshub-cli alert "nightly backup failed" [--severity critical]`}</pre>
-        <p className="text-gray-400">MCP clients use the <code>send_alert</code> tool at https://smshub.dev/api/mcp.</p>
+        <p className="text-gray-400">MCP clients use the <code>send_alert</code> tool at https://smshub.dev/mcp.</p>
       </section>
     </div>
   );
