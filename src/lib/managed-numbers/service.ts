@@ -34,6 +34,7 @@ import {
   managedMode,
   purchaseNumber,
   releaseNumber,
+  TelnyxAccountError,
   telnyxConfig,
   testNumberPool,
   type ManagedMode,
@@ -72,6 +73,8 @@ export const GRACE_DAYS = 3;
  */
 export const PENDING_TTL_MINUTES = CHECKOUT_WINDOW_MINUTES;
 export const MAX_PROVISION_ATTEMPTS = 5;
+/** Shown to the buyer while our carrier account is short of funds; the real reason goes to the log. */
+export const CARRIER_WAIT_MESSAGE = "Waiting for our phone carrier. Your number will be set up automatically.";
 const MANAGED_PROVIDER_KEY = MANAGED_API_KEY;
 
 export interface Deps {
@@ -424,7 +427,7 @@ function addMonths(from: Date, months: number): Date {
 export async function provision(
   deps: Deps,
   order: NumberOrder
-): Promise<{ status: NumberOrder["status"]; number: string | null }> {
+): Promise<{ status: NumberOrder["status"]; number: string | null; waiting?: boolean }> {
   const env = deps.env ?? process.env;
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
@@ -554,6 +557,16 @@ export async function provision(
     await sendNumberReady(deps, order, number, expiresAt);
     return { status: "active", number };
   } catch (e) {
+    if (e instanceof TelnyxAccountError) {
+      // Our account, not this order: it costs no attempt, so the order stays paid
+      // and the sweep delivers it after a top-up, however long that takes.
+      await db
+        .from("number_orders")
+        .update({ status: "paid", error: CARRIER_WAIT_MESSAGE, updated_at: now.toISOString() })
+        .eq("id", order.id);
+      console.error(`[managed-numbers] order ${order.id} waits for a Telnyx top-up: ${e.message}`);
+      return { status: "paid", number: order.number, waiting: true };
+    }
     return await fail(e instanceof Error ? e.message : String(e));
   }
 }
@@ -591,10 +604,15 @@ export async function sweep(deps: Deps): Promise<SweepReport> {
     .select("*")
     .eq("status", "paid")
     .lt("attempts", MAX_PROVISION_ATTEMPTS)
+    .order("created_at", { ascending: true })
     .limit(20);
+  let accountDown = false;
   for (const o of (stuck ?? []) as NumberOrder[]) {
+    // One refusal for lack of funds answers for every other order that must buy.
+    if (accountDown && o.kind === "new" && !o.number) continue;
     report.retried++;
     const r = await provision(deps, o);
+    if (r.waiting) accountDown = true;
     if (r.status !== "active") report.errors.push(`order ${o.id} still ${r.status}`);
   }
 
