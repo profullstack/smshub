@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FakeDb } from "@/__tests__/fake-db";
-import { createOrder, settlePayment, sweep, orderingStatus, OrderError, GRACE_DAYS, reopenOrder } from "../service";
+import { createOrder, settlePayment, sweep, CARRIER_WAIT_MESSAGE, MAX_PROVISION_ATTEMPTS, orderingStatus, OrderError, GRACE_DAYS, reopenOrder } from "../service";
 import { readWebhook, resetSessionsProbe } from "@/lib/coinpay/checkout";
 import { MANAGED_TAG } from "@/lib/telnyx/numbers";
 
@@ -200,6 +200,58 @@ describe("managed numbers", () => {
     expected.setUTCMonth(expected.getUTCMonth() + 2);
     expect(after.toISOString()).toBe(expected.toISOString());
     expect(f.calls.filter((c) => c.url.endsWith("/number_orders")).length).toBe(1);
+  });
+
+  it.each([
+    ["no credit text", { code: "99999", detail: "User has no credit available: -10.89" }],
+    ["insufficient funds code", { code: "20100", title: "x" }],
+    ["account inactive code", { code: 20012, title: "x" }],
+  ])("keeps a paid order waiting while Telnyx is out of funds, then delivers after a top-up (%s)", async (_n, tErr) => {
+    const f = fakeFetch();
+    let funded = false;
+    let refused = 0;
+    let stock = 0;
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!funded && String(input).endsWith("/v2/number_orders")) {
+        refused++;
+        return new Response(JSON.stringify({ errors: [tErr] }), { status: 403 });
+      }
+      if (String(input).includes("/available_phone_numbers")) {
+        return new Response(JSON.stringify({ data: [{ phone_number: `+1650555${1000 + stock++}` }] }));
+      }
+      return f.impl(input, init);
+    }) as typeof fetch;
+    const deps = { db, env: baseEnv("live"), fetchImpl };
+    await createOrder(deps, { userId: USER, email: EMAIL, siteUrl: "x" });
+    await createOrder(deps, { userId: "user-2", email: EMAIL, siteUrl: "x" });
+    expect(await settlePayment(deps, settledEvent("pay-1"))).toMatchObject({ status: "paid" });
+    await settlePayment(deps, settledEvent("pay-2"));
+
+    refused = 0;
+    for (let i = 0; i < MAX_PROVISION_ATTEMPTS + 2; i++) await sweep(deps);
+    // One try per sweep, not one per waiting order.
+    expect(refused).toBe(MAX_PROVISION_ATTEMPTS + 2);
+    for (const o of fdb.rows("number_orders")) {
+      expect(o).toMatchObject({ status: "paid", attempts: 0, error: CARRIER_WAIT_MESSAGE });
+    }
+
+    funded = true;
+    await sweep(deps);
+    for (const o of fdb.rows("number_orders")) expect(o).toMatchObject({ status: "active", error: null });
+    expect(f.calls.filter((c) => c.url.endsWith("/v2/number_orders"))).toHaveLength(2);
+  });
+
+  it("still gives up after five tries when the error is not about our account", async () => {
+    const f = fakeFetch();
+    const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith("/v2/number_orders")
+        ? new Response(JSON.stringify({ errors: [{ code: "10015", detail: "Bad request" }] }), { status: 400 })
+        : f.impl(input, init)) as typeof fetch;
+    const deps = { db, env: baseEnv("live"), fetchImpl };
+    await createOrder(deps, { userId: USER, email: EMAIL, siteUrl: "x" });
+    await settlePayment(deps, settledEvent("pay-1"));
+    for (let i = 1; i < MAX_PROVISION_ATTEMPTS; i++) await sweep(deps);
+    expect(fdb.rows("number_orders")[0]).toMatchObject({ status: "failed", error: "Bad request" });
   });
 
   it("caps open rentals per user", async () => {

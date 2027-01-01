@@ -40,6 +40,18 @@ export function testNumberPool(env: NodeJS.ProcessEnv = process.env): string[] {
 
 export class TelnyxError extends Error {}
 
+/**
+ * Our Telnyx account cannot buy anything right now: out of funds, deactivated
+ * or blocked. Nothing is wrong with the order, and it will go through once the
+ * account is topped up.
+ */
+export class TelnyxAccountError extends TelnyxError {}
+
+/** Telnyx codes: account inactive, account blocked, insufficient funds. */
+const ACCOUNT_ERROR_CODES = new Set(["20012", "20013", "20100"]);
+/** Ordering a number with a negative balance answers "User has no credit available: -10.89". */
+const ACCOUNT_ERROR_TEXT = /no credit available|insufficient funds|enough funds|account (has been|is) (deactivated|disabled|blocked)/i;
+
 async function call<T>(
   cfg: TelnyxConfig,
   method: string,
@@ -54,11 +66,15 @@ async function call<T>(
   });
   const json = (await res.json().catch(() => ({}))) as {
     data?: unknown;
-    errors?: { detail?: string; title?: string }[];
+    errors?: { code?: string | number; detail?: string; title?: string }[];
   };
   if (!res.ok) {
     const e = json.errors?.[0];
-    throw new TelnyxError(e?.detail || e?.title || `Telnyx answered ${res.status}`);
+    const msg = e?.detail || e?.title || `Telnyx answered ${res.status}`;
+    if (ACCOUNT_ERROR_CODES.has(String(e?.code ?? "")) || ACCOUNT_ERROR_TEXT.test(`${e?.title ?? ""} ${msg}`)) {
+      throw new TelnyxAccountError(msg);
+    }
+    throw new TelnyxError(msg);
   }
   return json.data as T;
 }
